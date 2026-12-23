@@ -8,6 +8,7 @@ import {
   savedReturn,
   selectRoom,
   clearReturn,
+  clearDeparture,
   type Access,
 } from "@/entities/room";
 import { JoinForm } from "@/features/join-room";
@@ -47,13 +48,14 @@ function Invitation({ code }: { code: string }) {
       .then((result) => {
         if (!active) return;
         setScreen(result);
-        setRestore(!!savedReturn(code));
+        setRestore(!!savedReturn(code) || (revision === 0 && location.hash === "#restore"));
       })
       .catch((e) => {
         if (!active) return;
         if (e instanceof RoomError && e.status === 404) {
           const ticket = savedReturn(code);
           if (ticket) clearReturn(code, ticket.id);
+          clearDeparture(code);
           setScreen("MISSING");
         } else setScreen(e instanceof RoomError && e.reason === "BLOCKED" ? "BLOCKED" : "OFFLINE");
       });

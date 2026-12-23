@@ -1,4 +1,5 @@
 import { StrictMode } from "react";
+import { createPortal } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { Toaster } from "sonner";
 import "@fontsource-variable/manrope";
@@ -18,13 +19,16 @@ if (!root) {
 createRoot(root).render(
   <StrictMode>
     <Ticket>{/^\/join(?:\/|$)/.test(location.pathname) ? <InvitePage /> : <HomePage />}</Ticket>
-    <Toaster
-      theme="dark"
-      position="top-center"
-      visibleToasts={notificationLimit}
-      expand
-      gap={8}
-      containerAriaLabel="Уведомления"
-    />
+    {createPortal(
+      <Toaster
+        theme="dark"
+        position="top-center"
+        visibleToasts={notificationLimit}
+        expand
+        gap={8}
+        containerAriaLabel="Уведомления"
+      />,
+      document.getElementById("notifications")!,
+    )}
   </StrictMode>,
 );

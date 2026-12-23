@@ -1,5 +1,12 @@
 import { useState, type SubmitEvent } from "react";
-import { createRoom, joinRoom, lastRoom, RoomError, type Room } from "@/entities/room";
+import {
+  departedRoom,
+  createRoom,
+  joinRoom,
+  lastRoom,
+  RoomError,
+  type Room,
+} from "@/entities/room";
 import styles from "@/shared/ui/ticket.module.css";
 
 function useEntry(onEnter: (room: Room) => void, invite?: string) {
@@ -11,10 +18,23 @@ function useEntry(onEnter: (room: Room) => void, invite?: string) {
     if (pending) return;
     const data = new FormData(event.currentTarget);
     const name = String(data.get("name")).trim();
+    const code = invite ?? String(data.get("code") ?? "").trim();
+    if (join && !/^\d{6}$/.test(code)) {
+      return setError(
+        /^[a-z0-9]{4}-?[a-z0-9]{4}$/i.test(code)
+          ? "Это персональный код. Введите 6 цифр из лобби и выберите «Восстановить участие»."
+          : "Введите 6 цифр из лобби.",
+      );
+    }
+    if (
+      (event.nativeEvent as globalThis.SubmitEvent).submitter?.getAttribute("value") === "restore"
+    ) {
+      location.assign("/join/" + code + "#restore");
+      return;
+    }
     if (!name) return setError("Введите имя.");
     setPending(true);
     setError("");
-    const code = invite ?? String(data.get("code") ?? "");
     try {
       const result = await (join ? joinRoom(code, name) : createRoom(name));
       onEnter(result);
@@ -43,12 +63,22 @@ export function JoinForm({
   onEnter: (room: Room) => void;
 }) {
   const previous = lastRoom();
+  const departed = departedRoom();
   const { join, setJoin, pending, error, setError, submit } = useEntry(onEnter, invite);
   return (
-    <form onSubmit={submit} className={styles.body}>
+    <form noValidate onSubmit={submit} className={styles.body}>
       {previous && resume && (
         <button type="button" disabled={pending} onClick={() => resume(previous)}>
           Вернуться в комнату {previous}
+        </button>
+      )}
+      {departed && resume && (
+        <button
+          type="button"
+          disabled={pending}
+          onClick={() => location.assign("/join/" + departed + "#restore")}
+        >
+          Восстановить участие · {departed}
         </button>
       )}
       {invite ? (
@@ -85,12 +115,13 @@ export function JoinForm({
       </label>
       {join && !invite && (
         <label className={styles.reveal}>
-          Код комнаты
+          Номер комнаты
           <input
             name="code"
             inputMode="numeric"
             autoComplete="off"
-            placeholder="6 цифр"
+            placeholder="6 цифр из лобби"
+            onChange={() => setError("")}
             pattern="[0-9]{6}"
             required
           />
@@ -106,6 +137,11 @@ export function JoinForm({
               ? "Войти в комнату"
               : "Создать комнату"}
       </button>
+      {join && !invite && (
+        <button type="submit" disabled={pending} value="restore">
+          Восстановить участие
+        </button>
+      )}
     </form>
   );
 }

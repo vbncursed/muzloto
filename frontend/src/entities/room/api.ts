@@ -2,6 +2,7 @@ import {
   attempt,
   clearAttempt,
   browserId,
+  recordDeparture,
   forgetSession,
   loadSession,
   saveSession,
@@ -101,7 +102,8 @@ export async function getRoom(code: string, session = loadSession(code)) {
   try {
     return await request("/" + code, session.token);
   } catch (error) {
-    if (error instanceof RoomError && [401, 403, 404].includes(error.status))
+    if (error instanceof RoomError && error.reason === "LEFT") recordDeparture(code, session.token);
+    else if (error instanceof RoomError && [401, 403, 404].includes(error.status))
       forgetSession(code, session.token, error.reason === "ROOM_ENDED");
     throw error;
   }

@@ -1,5 +1,5 @@
 import { request, RoomError, type Room, type Access, type Player } from "./api";
-import { forgetSession, randomHex } from "./session";
+import { recordDeparture, forgetSession, randomHex } from "./session";
 
 export interface Session {
   code: string;
@@ -30,7 +30,7 @@ export async function leaveRoom(session: Session, leaveId: string, requestId: st
     leaveId,
     requestId,
   });
-  forgetSession(session.code, session.token);
+  recordDeparture(session.code, session.token);
 }
 
 export async function endRoom(session: Session, requestId: string) {
