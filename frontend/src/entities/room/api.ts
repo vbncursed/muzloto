@@ -1,35 +1,108 @@
+import {
+  attempt,
+  clearAttempt,
+  browserId,
+  forgetSession,
+  loadSession,
+  saveSession,
+} from "./session";
+
+export interface Player {
+  id: string;
+  name: string;
+}
 export interface Room {
   code: string;
-  players: string[];
+  members: Player[];
+  selfId: string;
+  hostId: string;
 }
 
+export type Action = "REMOVE" | "BLOCK";
 const base = "/api/v1/rooms";
-
+const reasons: Record<string, string> = {
+  BLOCKED: "Вход в эту комнату заблокирован",
+  REMOVED: "Вас удалили из комнаты",
+  ALREADY_JOINED: "Вы уже в этой комнате.",
+};
+const messages: Record<number, string> = {
+  400: "Проверьте имя и код комнаты.",
+  401: "Сессия истекла. Войдите снова.",
+  403: "Недостаточно прав.",
+  404: "Комната не найдена. Проверьте код.",
+  409: "Это имя уже занято. Выберите другое.",
+};
 export class RoomError extends Error {
-  constructor(public status: number) {
+  constructor(
+    public status: number,
+    reason?: string,
+  ) {
     super(
-      {
-        400: "Проверьте имя и код комнаты.",
-        404: "Комната не найдена. Проверьте код.",
-        409: "Это имя уже занято. Выберите другое.",
-      }[status] ?? "Нет связи с сервером. Попробуйте ещё раз.",
+      (reason && reasons[reason]) ||
+        messages[status] ||
+        "Нет связи с сервером. Попробуйте ещё раз.",
     );
   }
 }
 
-async function request(path: string, name?: string, requestId?: string): Promise<Room> {
+async function request(path: string, token: string, body?: object): Promise<Room> {
   const response = await fetch(base + path, {
-    method: name === undefined ? "GET" : "POST",
-    headers: { "Content-Type": "application/json" },
-    body: name === undefined ? undefined : JSON.stringify({ name, requestId }),
+    method: body ? "POST" : "GET",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: "Bearer " + token,
+      "x-browser-id": browserId(),
+    },
+    body: body ? JSON.stringify(body) : undefined,
     signal: AbortSignal.timeout(6000),
     cache: "no-store",
   });
-  if (!response.ok) throw new RoomError(response.status);
+  if (!response.ok) {
+    const error = await response.json().catch(() => null);
+    throw new RoomError(response.status, error?.message);
+  }
   return response.json();
 }
 
-export const createRoom = (name: string, requestId: string) => request("", name, requestId);
-export const joinRoom = (code: string, name: string, requestId: string) =>
-  request("/" + code + "/join", name, requestId);
-export const getRoom = (code: string) => request("/" + code);
+async function enter(code: string, name: string) {
+  const { requestId, token } = attempt(code, name);
+  try {
+    const room = await request(code ? "/" + code + "/join" : "", token, { name, requestId });
+    saveSession(room.code, token);
+    return room;
+  } catch (error) {
+    if (error instanceof RoomError && error.status === 401) clearAttempt(token);
+    throw error;
+  }
+}
+
+export const createRoom = (name: string) => enter("", name);
+
+export async function getRoom(code: string) {
+  const session = loadSession(code);
+  if (!session) throw new RoomError(401);
+  try {
+    return await request("/" + code, session.token);
+  } catch (error) {
+    if (error instanceof RoomError && [401, 403, 404].includes(error.status))
+      forgetSession(code, session.token);
+    throw error;
+  }
+}
+
+export async function joinRoom(code: string, name: string) {
+  if (loadSession(code)) {
+    try {
+      return await getRoom(code);
+    } catch (error) {
+      if (!(error instanceof RoomError && error.status === 401)) throw error;
+    }
+  }
+  return enter(code, name);
+}
+
+export async function moderatePlayer(code: string, playerId: string, action: Action) {
+  const session = loadSession(code);
+  if (!session) throw new RoomError(401);
+  return request("/" + code + "/players/" + playerId + "/moderate", session.token, { action });
+}

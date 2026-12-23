@@ -1,0 +1,39 @@
+.dialog {
+  width: min(360px, calc(100% - 32px));
+  border: 1px solid #415873;
+  border-radius: 22px;
+  padding: 24px;
+  background: var(--paper);
+  color: var(--ink);
+  text-align: center;
+  box-shadow: 0 24px 80px #020b1a77;
+  overflow-wrap: anywhere;
+}
+.dialog[open] {
+  display: grid;
+  gap: 12px;
+  animation: open 0.18s ease-out;
+}
+.dialog::backdrop {
+  background: #020b1ac9;
+}
+.dialog h2 {
+  margin: 0 0 6px;
+  font-size: 21px;
+}
+.dialog h2::before {
+  content: "✦" / "";
+  display: block;
+  color: #efc581;
+  font-size: 22px;
+  margin-bottom: 8px;
+}
+.dialog button {
+  width: 100%;
+}
+@keyframes open {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+}
