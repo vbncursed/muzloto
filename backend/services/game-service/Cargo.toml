@@ -1,0 +1,10 @@
+[package]
+name = "game-service"
+edition.workspace = true
+rust-version.workspace = true
+version.workspace = true
+
+[dependencies]
+game-api = { path = "../../crates/game-api" }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "signal"] }
+tonic.workspace = true

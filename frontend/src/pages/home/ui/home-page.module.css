@@ -1,0 +1,23 @@
+.desktop {
+  box-sizing: border-box;
+  display: grid;
+  min-height: 100dvh;
+  place-items: center;
+  padding: 1.25rem;
+  background: radial-gradient(ellipse at 70% 22%, #473a73, transparent 70%);
+}
+
+.window {
+  box-sizing: border-box;
+  width: min(100%, 30rem);
+  padding: 1.5rem;
+  border: 1px solid #6f618c;
+  border-top-width: 1.75rem;
+  border-radius: 0.875rem;
+  background: #242033;
+}
+
+.window h1 {
+  margin: 0;
+  font-size: clamp(2rem, 8vw, 3rem);
+}

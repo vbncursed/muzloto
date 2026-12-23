@@ -1,0 +1,7 @@
+/backend/target/
+/backend/gateway/proto.pb
+/frontend/.yarn/install-state.gz
+/frontend/.yarn/cache/
+/frontend/dist/
+/frontend/node_modules/
+.DS_Store

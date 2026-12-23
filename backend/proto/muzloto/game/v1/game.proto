@@ -1,0 +1,17 @@
+syntax = "proto3";
+
+package muzloto.game.v1;
+
+import "google/api/annotations.proto";
+
+service GameService {
+  rpc GetHealth(HealthRequest) returns (HealthResponse) {
+    option (google.api.http) = {get: "/api/v1/game/health"};
+  }
+}
+
+message HealthRequest {}
+
+message HealthResponse {
+  bool ready = 1;
+}
