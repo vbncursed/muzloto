@@ -64,3 +64,10 @@ test("missing music readiness never starts a match", () => {
     false,
   );
 });
+test("results with no winners count participation and ignore unregistered winners", () => {
+  const players = [{ playerId: "b", name: "Кира" }];
+  const unknown = { playerId: "q", name: "Андрей" };
+  assert.deepEqual(standings([{ players }, { players, results: [{ winners: [unknown] }] }]), [
+    { playerId: "b", name: "Кира", games: 2, wins: 0 },
+  ]);
+});

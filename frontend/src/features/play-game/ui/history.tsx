@@ -5,13 +5,14 @@ import { clock } from "./time";
 import styles from "./history.module.css";
 
 function RecordDetails({ record }: { record: MatchRecord }) {
+  const { drawn = [], results = [], tracks = [] } = record;
   return (
     <details>
       <summary>
         Игра №{record.matchNumber} · {clock(record.durationSeconds)}
         {record.aborted ? " · Остановлена" : ""}
       </summary>
-      <Winners results={record.results ?? []} />
+      <Winners results={results} />
       <details>
         <summary>Игроки · {record.players.length}</summary>
         {record.players.map((s) => (
@@ -20,11 +21,11 @@ function RecordDetails({ record }: { record: MatchRecord }) {
           </div>
         ))}
       </details>
-      {!!record.drawn?.length && (
+      {drawn.length > 0 && (
         <details>
-          <summary>Треки · {record.drawn.length}</summary>
-          {record.drawn.map((n) => {
-            const track = record.tracks?.find((t) => t.number === n);
+          <summary>Треки · {drawn.length}</summary>
+          {drawn.map((n) => {
+            const track = tracks.find((t) => t.number === n);
             return (
               <div key={n}>
                 {n} · {track?.artist} — {track?.title}

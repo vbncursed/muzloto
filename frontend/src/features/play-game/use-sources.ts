@@ -27,8 +27,8 @@ export function useSources(session: Session, current?: number, next?: number) {
     };
   }, [session, current, next, key]);
   return {
-    current: current && sources.get(current),
-    next: next && sources.get(next),
+    current: sources.get(current ?? 0),
+    next: sources.get(next ?? 0),
     failed: failure === key,
     retry: () => setAttempt((n) => n + 1),
   };

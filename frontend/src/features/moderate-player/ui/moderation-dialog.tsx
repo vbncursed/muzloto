@@ -10,8 +10,7 @@ interface Props {
   onClose: () => void;
 }
 
-export function ModerationDialog({ code, player, onChange, onClose }: Props) {
-  const [confirm, setConfirm] = useState(false);
+function useModeration({ code, player, onChange, onClose }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function apply(action: Action) {
@@ -31,6 +30,12 @@ export function ModerationDialog({ code, player, onChange, onClose }: Props) {
       setBusy(false);
     }
   }
+  return { busy, error, apply };
+}
+export function ModerationDialog(props: Props) {
+  const { player, onClose } = props;
+  const [confirm, setConfirm] = useState(false);
+  const { busy, error, apply } = useModeration(props);
   return (
     <Dialog
       title={confirm ? "Заблокировать игрока " + player.name + "?" : player.name}

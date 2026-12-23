@@ -7,10 +7,8 @@ import styles from "@/shared/ui/ticket.module.css";
 export function Members({ room, update }: { room: Room; update: (room: Room) => void }) {
   const code = room.code;
   const [selected, select] = useState("");
-  const player =
-    room?.selfId === room?.hostId
-      ? room?.members.find((member) => member.id === selected)
-      : undefined;
+  const host = room.selfId === room.hostId;
+  const player = host ? room.members.find((member) => member.id === selected) : undefined;
   return (
     <>
       <div className={local.members} aria-live="polite">
@@ -25,7 +23,7 @@ export function Members({ room, update }: { room: Room; update: (room: Room) => 
                 {id === room.hostId ? (
                   <small>Ведущий</small>
                 ) : (
-                  room.selfId === room.hostId && (
+                  host && (
                     <button
                       className={local.manage}
                       aria-label={"Управление игроком " + name}

@@ -25,22 +25,25 @@ interface Standing {
   wins: number;
 }
 
-export function standings(history: MatchRecord[]) {
-  const table = new Map<string, Standing>();
-  for (const match of history) {
-    for (const { playerId, name } of match.players) {
-      const standing = table.get(playerId) ?? { playerId, name, games: 0, wins: 0 };
+function countMatch(table: Map<string, Standing>, { players, results = [] }: MatchRecord) {
+  for (const { playerId, name } of players) {
+    const standing = table.get(playerId);
+    if (standing) {
       standing.name = name;
       standing.games++;
-      table.set(playerId, standing);
-    }
-    for (const result of match.results ?? []) {
-      for (const { playerId } of result.winners) {
-        const standing = table.get(playerId);
-        if (standing) standing.wins++;
-      }
+    } else table.set(playerId, { playerId, name, games: 1, wins: 0 });
+  }
+  for (const { winners } of results) {
+    for (const { playerId } of winners) {
+      const standing = table.get(playerId);
+      if (standing) standing.wins++;
     }
   }
+}
+
+export function standings(history: MatchRecord[]) {
+  const table = new Map<string, Standing>();
+  for (const match of history) countMatch(table, match);
   return [...table.values()].sort((a, b) => b.wins - a.wins || a.name.localeCompare(b.name, "ru"));
 }
 

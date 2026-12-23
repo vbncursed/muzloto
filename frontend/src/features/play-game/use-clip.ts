@@ -1,11 +1,35 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import type { Track } from "@/entities/room";
 import { notify } from "@/shared/ui/notifications";
+import { clipProgress, positionClip } from "./playback";
 
-function load(audio: HTMLAudioElement, track: Track, src: string) {
-  audio.src = src;
-  const start = track.startSeconds ?? 0;
-  if (start > 0) audio.currentTime = start;
+type AudioRef = RefObject<HTMLAudioElement | null>;
+
+function createClip(
+  track: Track,
+  src: string,
+  audio: AudioRef,
+  update: (value: number) => void,
+  onPause: () => void,
+  onError: () => void,
+) {
+  const clip = new Audio();
+  clip.src = src;
+  clip.dataset.track = String(track.number);
+  if (track.startSeconds) clip.currentTime = track.startSeconds;
+  clip.ontimeupdate = () => {
+    if (audio.current !== clip) return;
+    const seconds = clipProgress(track, clip.currentTime);
+    if (seconds >= track.durationSeconds) clip.pause();
+    update(seconds);
+  };
+  clip.onpause = () => {
+    if (audio.current === clip) onPause();
+  };
+  clip.onerror = () => {
+    if (audio.current === clip) onError();
+  };
+  return clip;
 }
 
 async function startPlaying(audio: HTMLAudioElement) {
@@ -22,12 +46,8 @@ async function startPlaying(audio: HTMLAudioElement) {
   }
 }
 
-export function useClip(paused: boolean, current?: number) {
+function useAudio(paused: boolean, current?: number) {
   const audio = useRef<HTMLAudioElement | null>(null);
-  const [elapsed, setElapsed] = useState(0);
-  const [loading, setLoading] = useState(false);
-  const [playing, setPlaying] = useState(false);
-
   useEffect(
     () => () => {
       audio.current?.pause();
@@ -35,52 +55,45 @@ export function useClip(paused: boolean, current?: number) {
     },
     [],
   );
-
   useEffect(() => {
     if (paused || audio.current?.dataset.track !== String(current)) audio.current?.pause();
   }, [paused, current]);
+  return audio;
+}
 
+export function useClip(paused: boolean, current?: number) {
+  const audioRef = useAudio(paused, current);
+  const [elapsed, setElapsed] = useState(0);
+  const [loading, setLoading] = useState(false);
+  const [playing, setPlaying] = useState(false);
+  function pause() {
+    audioRef.current?.pause();
+  }
   function stop() {
-    audio.current?.pause();
-    audio.current = null;
+    pause();
+    audioRef.current = null;
     setPlaying(false);
     setElapsed(0);
   }
-
-  function create(track: Track, src: string) {
-    const clip = new Audio();
-    clip.dataset.track = String(track.number);
-    load(clip, track, src);
-    const start = track.startSeconds ?? 0;
-    clip.ontimeupdate = () => {
-      if (audio.current !== clip) return;
-      const seconds = clip.currentTime - start;
-      if (seconds >= track.durationSeconds) clip.pause();
-      setElapsed(Math.max(0, Math.min(seconds, track.durationSeconds)));
-    };
-    clip.onpause = () => {
-      if (audio.current === clip) setPlaying(false);
-    };
-    clip.onerror = () => {
-      if (audio.current === clip) {
-        stop();
-        notify("error", "Звук прервался. Включите трек ещё раз.");
-      }
-    };
-    return clip;
+  function interrupted() {
+    stop();
+    notify("error", "Звук прервался. Включите трек ещё раз.");
   }
   async function listen(track: Track, src: string, resume = false) {
-    if (!resume || audio.current?.ended || audio.current?.src !== src) stop();
-    const clip = audio.current ?? create(track, src);
-    audio.current = clip;
+    if (audioRef.current && audioRef.current.src !== src) stop();
+    const clip =
+      audioRef.current ??
+      createClip(track, src, audioRef, setElapsed, () => setPlaying(false), interrupted);
+    if (audioRef.current) positionClip(clip, track, resume);
+    audioRef.current = clip;
     setLoading(true);
     try {
       await startPlaying(clip);
-      if (audio.current !== clip) return false;
+      if (audioRef.current !== clip) return false;
       setPlaying(true);
       return true;
     } catch {
-      if (audio.current === clip) {
+      if (audioRef.current === clip) {
         stop();
         notify("error", "Трек не запустился. Проверьте соединение и повторите.");
       }
@@ -89,5 +102,5 @@ export function useClip(paused: boolean, current?: number) {
       setLoading(false);
     }
   }
-  return { elapsed, loading, playing, listen, stop, pause: () => audio.current?.pause() };
+  return { elapsed, loading, playing, listen, stop, pause };
 }

@@ -23,3 +23,4 @@ export * from "./lifecycle";
 export * from "./returns";
 export * from "./game";
 export * from "./rules";
+export { pollRoom } from "./poll";

@@ -34,7 +34,15 @@ async function check(code: string): Promise<Screen> {
   return (await roomAccess(code)).access;
 }
 
-function Invitation({ code }: { code: string }) {
+function failedCheck(code: string, e: unknown): Screen {
+  if (!(e instanceof RoomError)) return "OFFLINE";
+  if (e.status !== 404) return e.reason === "BLOCKED" ? "BLOCKED" : "OFFLINE";
+  const ticket = savedReturn(code);
+  if (ticket) clearReturn(code, ticket.id);
+  clearDeparture(code);
+  return "MISSING";
+}
+function useInvitation(code: string) {
   const [screen, setScreen] = useState<Screen>("CHECKING");
   const [restore, setRestore] = useState(false);
   const [revision, setRevision] = useState(0);
@@ -52,12 +60,7 @@ function Invitation({ code }: { code: string }) {
       })
       .catch((e) => {
         if (!active) return;
-        if (e instanceof RoomError && e.status === 404) {
-          const ticket = savedReturn(code);
-          if (ticket) clearReturn(code, ticket.id);
-          clearDeparture(code);
-          setScreen("MISSING");
-        } else setScreen(e instanceof RoomError && e.reason === "BLOCKED" ? "BLOCKED" : "OFFLINE");
+        setScreen(failedCheck(code, e));
       });
     window.addEventListener("storage", reload);
     return () => {
@@ -65,6 +68,20 @@ function Invitation({ code }: { code: string }) {
       window.removeEventListener("storage", reload);
     };
   }, [code, revision, reload]);
+  return { screen, restore, setRestore, reload };
+}
+function Invitation({ code }: { code: string }) {
+  const { screen, restore, setRestore, reload } = useInvitation(code);
+  if (["OPEN", "CLOSED"].includes(screen))
+    return (
+      <InviteEntry
+        code={code}
+        closed={screen === "CLOSED"}
+        restore={restore}
+        reload={reload}
+        onRestore={() => setRestore(true)}
+      />
+    );
   if (screen === "CHECKING") return <div className={styles.body}>Проверяем приглашение…</div>;
   if (screen === "RESUME")
     return (
@@ -80,13 +97,26 @@ function Invitation({ code }: { code: string }) {
         {screen === "MISSING" ? "Комната больше не существует." : "Вход в эту комнату заблокирован"}
       </p>
     );
-  if (screen === "OFFLINE")
-    return (
-      <div className={styles.body}>
-        Нет связи с сервером.<button onClick={reload}>Повторить</button>
-      </div>
-    );
-  const closed = screen === "CLOSED";
+
+  return (
+    <div className={styles.body}>
+      Нет связи с сервером.<button onClick={reload}>Повторить</button>
+    </div>
+  );
+}
+function InviteEntry({
+  code,
+  closed,
+  restore,
+  reload,
+  onRestore,
+}: {
+  code: string;
+  closed: boolean;
+  restore: boolean;
+  reload: () => void;
+  onRestore: () => void;
+}) {
   if (restore)
     return (
       <RestorePlayer
@@ -107,7 +137,7 @@ function Invitation({ code }: { code: string }) {
       ) : (
         <JoinForm invite={code} onEnter={() => leaveInvite(code)} />
       )}
-      <button className={styles.back} onClick={() => setRestore(true)}>
+      <button className={styles.back} onClick={onRestore}>
         Восстановить участие
       </button>
     </>

@@ -8,60 +8,87 @@ import styles from "./lobby-cards.module.css";
 
 const cards = Array.from({ length: 40 }, (_, i) => i + 1);
 
+interface PickerProps {
+  table: Table;
+  current?: number;
+  choose: (number: number) => void;
+  close: () => void;
+}
+function Picker({ table, current, choose, close }: PickerProps) {
+  const { game, self, busy } = table;
+  const occupied = new Set(game.seats?.filter((s) => s.playerId !== self).map((s) => s.card));
+  return (
+    <Dialog title="Номер карточки" busy={busy} onClose={() => close()}>
+      <div className={styles.hint}>
+        Выберите номер с бумажной карточки. Занятые номера недоступны.
+      </div>
+      <div className={styles.picker}>
+        {cards.map((number) => (
+          <button
+            key={number}
+            aria-label={"Карточка №" + number}
+            aria-pressed={number === current}
+            disabled={busy || occupied.has(number)}
+            onClick={() => choose(number)}
+          >
+            {number}
+          </button>
+        ))}
+      </div>
+      <button disabled={busy} onClick={() => close()}>
+        Отмена
+      </button>
+    </Dialog>
+  );
+}
+
+function CardButtons({
+  card,
+  ready,
+  busy,
+  open,
+}: {
+  card?: number;
+  ready?: boolean;
+  busy: boolean;
+  open: () => void;
+}) {
+  return (
+    <div className={styles.buttons}>
+      {ready && <strong>Карточка №{card}</strong>}
+      <button
+        className={!card ? ticket.action : undefined}
+        disabled={busy}
+        onClick={() => open()}
+        aria-haspopup="dialog"
+      >
+        {card ? "Сменить" : "Выбрать карточку"}
+      </button>
+    </div>
+  );
+}
+
 function CardChoice({ table }: { table: Table }) {
   const { game, self, busy, send } = table;
   const [open, setOpen] = useState(false);
-  const seat = game.seats?.find((player) => player.playerId === self);
-  const occupied = new Set(game.seats?.filter((s) => s.playerId !== self).map((s) => s.card));
+  const { seats = [] } = game;
+  const { card, ready } = seats.find((player) => player.playerId === self) ?? {};
   async function choose(number: number) {
     if (await send("CARD", number)) setOpen(false);
   }
   return (
     <div className={styles.choice}>
-      {seat?.card && !seat.ready && (
-        <button className={ticket.action} disabled={busy} onClick={() => choose(seat.card!)}>
-          Оставить карточку №{seat.card}
+      {card && !ready && (
+        <button className={ticket.action} disabled={busy} onClick={() => choose(card)}>
+          Оставить карточку №{card}
         </button>
       )}
-      <div className={styles.buttons}>
-        {seat?.ready && <strong>Карточка №{seat.card}</strong>}
-        <button
-          className={!seat?.card ? ticket.action : undefined}
-          disabled={busy}
-          onClick={() => setOpen(true)}
-          aria-haspopup="dialog"
-        >
-          {seat?.card ? "Сменить" : "Выбрать карточку"}
-        </button>
-      </div>
-      {seat?.ready && <Card game={game} />}
-      {open && (
-        <Dialog title="Номер карточки" busy={busy} onClose={() => setOpen(false)}>
-          <div className={styles.hint}>
-            Выберите номер с бумажной карточки. Занятые номера недоступны.
-          </div>
-          <div className={styles.picker}>
-            {cards.map((number) => (
-              <button
-                key={number}
-                aria-label={"Карточка №" + number}
-                aria-pressed={number === seat?.card}
-                disabled={busy || occupied.has(number)}
-                onClick={() => choose(number)}
-              >
-                {number}
-              </button>
-            ))}
-          </div>
-          <button disabled={busy} onClick={() => setOpen(false)}>
-            Отмена
-          </button>
-        </Dialog>
-      )}
+      <CardButtons card={card} ready={ready} busy={busy} open={() => setOpen(true)} />
+      {ready && <Card game={game} />}
+      {open && <Picker table={table} choose={choose} close={() => setOpen(false)} current={card} />}
     </div>
   );
 }
-
 function Start({ table }: { table: Table }) {
   const { game, busy, send } = table;
   const seats = game.seats ?? [];

@@ -1,14 +1,14 @@
 import { ReviewReturns } from "@/features/review-returns";
-import { useEffect, useState, useRef } from "react";
-import { loadSession, watchSession, getRoom, RoomError, type Room } from "@/entities/room";
+import { useEffect, useRef } from "react";
+import { useRoom } from "./use-room";
 import { Dialog } from "@/shared/ui/dialog";
 import actions from "@/shared/ui/room-actions.module.css";
 import { ManageRoom } from "@/features/manage-room";
 import { LeaveRoom } from "@/features/leave-room";
-import { notify } from "@/shared/ui/notifications";
+
 import { Members } from "./members";
 import { GameTable, GameMenu, LobbyCards, usePlay } from "@/features/play-game";
-import type { Session } from "@/entities/room";
+import type { Room, Session } from "@/entities/room";
 import { InvitePlayer } from "@/features/invite-player";
 import styles from "@/shared/ui/ticket.module.css";
 
@@ -16,99 +16,6 @@ interface Props {
   code: string;
   initial: Room | undefined;
   home: () => void;
-}
-
-function useRoom(code: string, initial: Room | undefined, home: () => void) {
-  const [session] = useState(() => loadSession(code));
-  const [ended, setEnded] = useState(false);
-  const revision = useRef(0);
-  const previousHost = useRef(initial?.hostId);
-  const refreshNow = useRef(() => {});
-  const [room, setRoom] = useState(initial);
-  const previousAccess = useRef(initial?.access);
-  useEffect(() => {
-    const access = room?.access;
-    if (!access) return;
-    if (previousAccess.current && previousAccess.current !== access) {
-      notify("success", access === "CLOSED" ? "Вход закрыт" : "Вход открыт");
-    }
-    previousAccess.current = access;
-  }, [room?.access]);
-  const [error, setError] = useState("");
-
-  useEffect(() => {
-    if (!session) {
-      home();
-      return;
-    }
-    let active = true;
-    let timer: number;
-    let delay = 1500;
-    function stop(ended: boolean) {
-      active = false;
-      window.clearTimeout(timer);
-      if (ended) setEnded(true);
-      else home();
-    }
-    const unsubscribe = watchSession(code, session.token, stop);
-    async function refresh() {
-      if (!active) return;
-      const version = ++revision.current;
-      window.clearTimeout(timer);
-      try {
-        const result = await getRoom(code, session);
-        if (active && version === revision.current) {
-          if (
-            previousHost.current &&
-            previousHost.current !== result.hostId &&
-            result.selfId === result.hostId
-          ) {
-            notify("success", "Теперь вы ведущий");
-          }
-          previousHost.current = result.hostId;
-          delay = result.game.phase === "PLAYING" ? 750 : 1500;
-          setRoom(result);
-          setError("");
-        }
-      } catch (reason) {
-        if (!active || version !== revision.current) return;
-        if (reason instanceof RoomError && [401, 403, 404].includes(reason.status)) {
-          stop(reason.reason === "ROOM_ENDED");
-          if (reason.reason !== "ROOM_ENDED" && reason.reason !== "LEFT")
-            notify("error", reason.message);
-          return;
-        }
-        setError("Связь потеряна. Переподключаемся…");
-      } finally {
-        if (active && version === revision.current)
-          timer = window.setTimeout(refresh, document.hidden ? 5000 : delay);
-      }
-    }
-    const resume = () => {
-      if (!document.hidden) void refresh();
-    };
-    refreshNow.current = resume;
-    document.addEventListener("visibilitychange", resume);
-    void refresh();
-    return () => {
-      active = false;
-      unsubscribe();
-      window.clearTimeout(timer);
-      document.removeEventListener("visibilitychange", resume);
-    };
-  }, [code, home, session]);
-  return {
-    room,
-    error,
-    session,
-    ended,
-    update: (value: Room) => {
-      revision.current++;
-      refreshNow.current();
-      setRoom(value);
-      setError("");
-    },
-  };
 }
 
 export function Lobby({ code, initial, home: navigateHome }: Props) {
@@ -151,33 +58,8 @@ function Content({ room, session, update, home }: ContentProps) {
   const table = usePlay(room, session, update);
   const code = room.code;
   const lobby = room.game.phase === "LOBBY";
-  const active = !lobby && room.game.phase !== "FINISHED";
-  const menu = useRef<HTMLDetailsElement>(null);
-  useEffect(() => {
-    function outside(e: Event) {
-      if (menu.current && !menu.current.contains(e.target as Node)) menu.current.open = false;
-    }
-    function escape(e: KeyboardEvent) {
-      if (e.key === "Escape" && menu.current?.open) {
-        menu.current.open = false;
-        menu.current.querySelector("summary")?.focus();
-      }
-    }
-    document.addEventListener("pointerdown", outside);
-    document.addEventListener("focusin", outside);
-    document.addEventListener("keydown", escape);
-    return () => {
-      document.removeEventListener("pointerdown", outside);
-      document.removeEventListener("focusin", outside);
-      document.removeEventListener("keydown", escape);
-    };
-  }, []);
-  function dismiss() {
-    if (menu.current?.open) {
-      menu.current.open = false;
-      menu.current.querySelector("summary")?.focus();
-    }
-  }
+
+  const { menu, dismiss } = useMenu();
   return (
     <>
       <div className={styles.invite}>
@@ -217,30 +99,19 @@ function Content({ room, session, update, home }: ContentProps) {
             </summary>
             <div className={actions.panel}>
               <GameMenu key={room.game.phase} table={table} dismiss={dismiss} />
-              {table.host ? (
-                !active && (
-                  <>
-                    <LeaveRoom host session={session} home={home} dismiss={dismiss} />
-                    <ManageRoom
-                      room={room}
-                      session={session}
-                      update={update}
-                      home={home}
-                      dismiss={dismiss}
-                    />
-                  </>
-                )
-              ) : (
-                <>
-                  <button onClick={home}>На главную</button>
-                  <LeaveRoom session={session} home={home} dismiss={dismiss} />
-                </>
-              )}
+              <RoomActions
+                room={room}
+                session={session}
+                update={update}
+                home={home}
+                host={table.host}
+                dismiss={dismiss}
+              />
             </div>
           </details>
         </div>
       </div>
-      {session && room.hostId === room.selfId && !!room.pendingReturns?.length && (
+      {table.host && !!room.pendingReturns?.length && (
         <ReviewReturns requests={room.pendingReturns} session={session} update={update} />
       )}
 
@@ -252,6 +123,57 @@ function Content({ room, session, update, home }: ContentProps) {
       ) : (
         <GameTable table={table} />
       )}
+    </>
+  );
+}
+
+function useMenu() {
+  const menu = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    function outside(e: Event) {
+      if (menu.current && !menu.current.contains(e.target as Node)) menu.current.open = false;
+    }
+    function escape(e: KeyboardEvent) {
+      if (e.key === "Escape") dismiss();
+    }
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("focusin", outside);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("focusin", outside);
+      document.removeEventListener("keydown", escape);
+    };
+  }, []);
+  function dismiss() {
+    if (menu.current?.open) {
+      menu.current.open = false;
+      menu.current.querySelector("summary")?.focus();
+    }
+  }
+  return { menu, dismiss };
+}
+
+function RoomActions({
+  room,
+  session,
+  update,
+  home,
+  host,
+  dismiss,
+}: ContentProps & { host: boolean; dismiss: () => void }) {
+  if (!host)
+    return (
+      <>
+        <button onClick={home}>На главную</button>
+        <LeaveRoom session={session} home={home} dismiss={dismiss} />
+      </>
+    );
+  if (room.game.phase !== "LOBBY" && room.game.phase !== "FINISHED") return null;
+  return (
+    <>
+      <LeaveRoom host session={session} home={home} dismiss={dismiss} />
+      <ManageRoom room={room} session={session} update={update} home={home} dismiss={dismiss} />
     </>
   );
 }

@@ -25,19 +25,11 @@ export function Winners({ results }: { results: RoundResult[] }) {
   );
 }
 
-export function Results({ table }: { table: Table }) {
+function NextRound({ table }: { table: Table }) {
   const { game, host, busy, send } = table;
-  const [open, setOpen] = useState(true);
   const finished = game.phase === "FINISHED";
-  const record = game.history?.at(-1);
-  const aborted = finished && record?.aborted;
-  const title = finished
-    ? aborted
-      ? "Игра остановлена"
-      : "Итоги игры"
-    : "Тур " + game.round + " завершён";
-  const winners = game.results ?? [];
-  const moveOn = host && (
+  if (!host) return null;
+  return (
     <button
       className={ticket.action}
       disabled={busy}
@@ -46,31 +38,53 @@ export function Results({ table }: { table: Table }) {
       {finished ? "Новая игра" : "Начать тур " + ((game.round ?? 1) + 1)}
     </button>
   );
+}
+function Outcome({ table }: { table: Table }) {
+  const { game } = table;
+  const { results: winners = [], drawn = [], history = [] } = game;
+  const finished = game.phase === "FINISHED";
+  const record = history.at(-1);
+  const aborted = finished && record?.aborted;
+  return (
+    <>
+      {!aborted && (
+        <div aria-hidden="true" className={styles.confetti}>
+          {Array.from({ length: 16 }, (_, i) => (
+            <i
+              key={i}
+              style={{ left: ((i * 37) % 100) + "%", animationDelay: ((i * 71) % 550) + "ms" }}
+            />
+          ))}
+        </div>
+      )}
+      {finished && (
+        <div className={styles.caption}>
+          Треков · {drawn.length}　Время · {clock(record?.durationSeconds)}
+        </div>
+      )}
+      <Winners results={finished ? winners : winners.slice(-1)} />
+    </>
+  );
+}
+export function Results({ table }: { table: Table }) {
+  const { game, busy } = table;
+  const [open, setOpen] = useState(true);
+  const title =
+    game.phase === "FINISHED"
+      ? game.history?.at(-1)?.aborted
+        ? "Игра остановлена"
+        : "Итоги игры"
+      : "Тур " + game.round + " завершён";
   return (
     <>
       <div className={styles.inline}>
         <button onClick={() => setOpen(true)}>{title}</button>
-        {moveOn}
+        {!open && <NextRound table={table} />}
       </div>
       {open && (
         <Dialog title={title} busy={busy} onClose={() => setOpen(false)}>
-          {!aborted && (
-            <div aria-hidden="true" className={styles.confetti}>
-              {Array.from({ length: 16 }, (_, i) => (
-                <i
-                  key={i}
-                  style={{ left: ((i * 37) % 100) + "%", animationDelay: ((i * 71) % 550) + "ms" }}
-                />
-              ))}
-            </div>
-          )}
-          {finished && (
-            <div className={styles.caption}>
-              Треков · {game.drawn?.length ?? 0}　Время · {clock(record?.durationSeconds)}
-            </div>
-          )}
-          <Winners results={finished ? winners : winners.slice(-1)} />
-          {moveOn}
+          <Outcome table={table} />
+          <NextRound table={table} />
           <button disabled={busy} onClick={() => setOpen(false)}>
             К игре
           </button>
