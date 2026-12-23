@@ -1,0 +1,3 @@
+target/
+gateway/proto.pb
+**/.DS_Store

@@ -1,0 +1,36 @@
+services:
+  game-service:
+    build:
+      context: ./backend
+      target: game-service
+    environment:
+      GAME_SERVICE_ADDR: 0.0.0.0:50051
+
+  envoy:
+    build:
+      context: ./backend
+      target: envoy
+    depends_on:
+      - game-service
+
+  frontend:
+    build: ./frontend
+    init: true
+    depends_on:
+      - envoy
+    environment:
+      MUZLOTO_ENVOY_URL: http://envoy:8080
+    ports:
+      - "127.0.0.1:${MUZLOTO_FRONTEND_PORT:-5173}:5173"
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - --input-type=module
+        - -e
+        - >-
+          const response = await fetch('http://127.0.0.1:5173/api/v1/game/health');
+          if (!response.ok || (await response.json()).ready !== true) process.exitCode = 1;
+      interval: 3s
+      timeout: 2s
+      retries: 10
