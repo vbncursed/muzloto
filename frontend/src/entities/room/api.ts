@@ -1,4 +1,11 @@
-import { attempt, browserId, forgetSession, loadSession, saveSession } from "./session";
+import {
+  attempt,
+  clearAttempt,
+  browserId,
+  forgetSession,
+  loadSession,
+  saveSession,
+} from "./session";
 
 export interface Player {
   id: string;
@@ -59,9 +66,14 @@ async function request(path: string, token: string, body?: object): Promise<Room
 
 async function enter(code: string, name: string) {
   const { requestId, token } = attempt(code, name);
-  const room = await request(code ? "/" + code + "/join" : "", token, { name, requestId });
-  saveSession(room.code, token);
-  return room;
+  try {
+    const room = await request(code ? "/" + code + "/join" : "", token, { name, requestId });
+    saveSession(room.code, token);
+    return room;
+  } catch (error) {
+    if (error instanceof RoomError && error.status === 401) clearAttempt(token);
+    throw error;
+  }
 }
 
 export const createRoom = (name: string) => enter("", name);

@@ -25,10 +25,25 @@ export function attempt(code: string, name: string) {
   return { token, requestId };
 }
 
+export function clearAttempt(token: string) {
+  if (sessionStorage.getItem(attemptKey)?.startsWith(token + ":"))
+    sessionStorage.removeItem(attemptKey);
+}
+
+const currentKey = "muzloto.room";
+export function currentRoom() {
+  const code = sessionStorage.getItem(currentKey);
+  return code && /^\d{6}$/.test(code) ? code : null;
+}
+export function selectRoom(code?: string) {
+  if (code) sessionStorage.setItem(currentKey, code);
+  else sessionStorage.removeItem(currentKey);
+}
+
 export function saveSession(code: string, token: string) {
   localStorage.setItem(sessionKey(code), token);
   localStorage.setItem(lastKey, code);
-  sessionStorage.removeItem(attemptKey);
+  clearAttempt(token);
 }
 
 export function loadSession(code: string) {

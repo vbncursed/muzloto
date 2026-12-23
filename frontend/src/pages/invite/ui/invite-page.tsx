@@ -1,10 +1,9 @@
-import { parseInvite, loadSession } from "@/entities/room";
+import { parseInvite, loadSession, selectRoom } from "@/entities/room";
 import { JoinForm } from "@/features/join-room";
 import styles from "@/shared/ui/ticket.module.css";
 
 function leaveInvite(code?: string) {
-  if (code) sessionStorage.setItem("muzloto.room", code);
-  else sessionStorage.removeItem("muzloto.room");
+  selectRoom(code);
   location.replace("/");
 }
 

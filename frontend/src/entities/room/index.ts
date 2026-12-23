@@ -8,5 +8,5 @@ export {
   type Player,
   type Action,
 } from "./api";
-export { lastRoom, loadSession } from "./session";
+export { lastRoom, loadSession, currentRoom, selectRoom } from "./session";
 export { parseInvite, inviteUrl } from "./invite";
