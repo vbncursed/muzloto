@@ -1,4 +1,4 @@
-use game_api::v1::{Action, Player, Room};
+use game_api::v1::{Access, Action, Player, Room};
 use std::collections::{HashMap, HashSet};
 use tonic::Status;
 
@@ -23,6 +23,8 @@ impl Member {
 
 pub(super) struct RoomState {
     code: String,
+    pub access: Access,
+    access_commands: HashMap<String, Access>,
     host_id: String,
     members: Vec<Member>,
     blocked: HashSet<String>,
@@ -33,11 +35,36 @@ impl RoomState {
     pub fn new(code: String, host: Member) -> Self {
         Self {
             code,
+            access: Access::Open,
+            access_commands: HashMap::new(),
             host_id: host.player.id.clone(),
             members: vec![host],
             blocked: HashSet::new(),
             revoked: HashMap::new(),
         }
+    }
+
+    pub fn host(&self, token: &str) -> Result<(), Status> {
+        if self.authenticate(token)?.player.id != self.host_id {
+            return Err(Status::permission_denied("Host only"));
+        }
+        Ok(())
+    }
+    pub fn set_access(&mut self, token: &str, access: Access, id: &str) -> Result<Room, Status> {
+        self.host(token)?;
+        super::validate_id(id)?;
+        if access == Access::Unspecified {
+            return Err(Status::invalid_argument("Invalid access"));
+        }
+        if let Some(previous) = self.access_commands.get(id) {
+            if *previous != access {
+                return Err(Status::invalid_argument("Request ID reused"));
+            }
+        } else {
+            self.access_commands.insert(id.into(), access);
+            self.access = access;
+        }
+        self.view(token)
     }
 
     pub fn allow(&self, browser: &str) -> Result<(), Status> {
@@ -68,6 +95,9 @@ impl RoomState {
     }
 
     pub fn join(&mut self, member: Member) -> Result<(), Status> {
+        if self.access == Access::Closed {
+            return Err(Status::permission_denied("JOIN_CLOSED"));
+        }
         let normalized = member.player.name.to_lowercase();
         if self.members.iter().any(|m| m.browser == member.browser) {
             return Err(Status::already_exists("ALREADY_JOINED"));
@@ -99,6 +129,7 @@ impl RoomState {
         let viewer = self.authenticate(token)?;
         Ok(Room {
             code: self.code.clone(),
+            access: self.access as i32,
             players: self.members.iter().map(|m| m.player.name.clone()).collect(),
             members: self.members.iter().map(|m| m.player.clone()).collect(),
             host_id: self.host_id.clone(),

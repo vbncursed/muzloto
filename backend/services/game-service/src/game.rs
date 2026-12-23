@@ -7,6 +7,7 @@ use game_api::v1::{
     CreateRoomRequest, GetRoomRequest, HealthRequest, HealthResponse, JoinRoomRequest,
     ModeratePlayerRequest, Room, game_service_server::GameService,
 };
+use game_api::v1::{RoomAccess, SetRoomAccessRequest};
 use tonic::{Request, Response, Status};
 
 #[derive(Default)]
@@ -40,9 +41,7 @@ impl Store {
         let browser = header(request, "x-browser-id")?;
         validate_hex(browser, 32)?;
         let name = player_name(name)?;
-        if request_id.len() > 64 || request_id.is_empty() {
-            return Err(Status::invalid_argument("Invalid request ID"));
-        }
+        validate_id(request_id)?;
         if let Some(code) = target {
             self.room(code)?.allow(browser)?;
         }
@@ -141,6 +140,13 @@ impl Game {
     }
 }
 
+fn validate_id(id: &str) -> Result<(), Status> {
+    if id.is_empty() || id.len() > 64 {
+        return Err(Status::invalid_argument("Invalid request ID"));
+    }
+    Ok(())
+}
+
 fn player_name(input: &str) -> Result<String, Status> {
     let name = input.trim();
     if !(1..=24).contains(&name.chars().count()) || name.chars().any(char::is_control) {
@@ -186,6 +192,25 @@ impl GameService for Game {
             .map(Response::new)
     }
 
+    async fn get_room_access(
+        &self,
+        request: Request<GetRoomRequest>,
+    ) -> Result<Response<RoomAccess>, Status> {
+        let access = self.store()?.room(&request.get_ref().code)?.access;
+        Ok(Response::new(RoomAccess {
+            access: access as i32,
+        }))
+    }
+    async fn set_room_access(
+        &self,
+        request: Request<SetRoomAccessRequest>,
+    ) -> Result<Response<Room>, Status> {
+        let input = request.get_ref();
+        self.store()?
+            .room(&input.code)?
+            .set_access(session(&request)?, input.access(), &input.request_id)
+            .map(Response::new)
+    }
     async fn get_health(
         &self,
         _request: Request<HealthRequest>,
