@@ -1,40 +1,42 @@
-# Музлото
+# Muzloto
 
-Музыкальное лото с мобильным интерфейсом в стиле рабочего стола. Игроки слушают музыку и отмечают песни в своих карточках.
+Muzloto is a music bingo game with a desktop-style interface designed for phones. Players listen to music and mark the songs they recognize on their cards.
 
-Сейчас проект содержит стартовый экран и первый gRPC-сервис с проверкой готовности.
+The project currently includes a home screen and a gRPC service with a readiness check.
 
-## Структура
+## Project structure
 
-| Каталог | Назначение |
+| Directory | Purpose |
 | --- | --- |
-| `backend/services/game-service` | Первый микросервис на Rust, Tokio и Tonic |
-| `backend/crates/game-api` | Rust-клиент и серверные интерфейсы, генерируемые из Protobuf |
-| `backend/proto` | Версионируемые gRPC-контракты |
-| `backend/gateway` | Envoy для преобразования HTTP/JSON в gRPC и обратно |
-| `frontend` | React, Vite, TypeScript, Yarn, Oxlint и Oxfmt |
+| `backend/services/game-service` | Game microservice built with Rust, Tokio, and Tonic |
+| `backend/crates/game-api` | Rust client and server interfaces generated from Protobuf |
+| `backend/proto` | Versioned gRPC contracts |
+| `backend/gateway` | Envoy gateway for translating between HTTP/JSON and gRPC |
+| `frontend` | React, Vite, TypeScript, Yarn, Oxlint, and Oxfmt |
 
-Сервисы общаются по gRPC. Браузер обращается к `/api/` по HTTP с JSON. Envoy находит нужный RPC по аннотации `google.api.http` в `.proto`. На фронтенде `src/app` запускает приложение и подключает глобальные стили, а `src/pages/home` содержит стартовую страницу и её публичный экспорт.
+Services communicate over gRPC. The browser sends HTTP requests with JSON to `/api/`. Envoy maps each request to an RPC using the `google.api.http` annotations in the `.proto` files.
 
-## Запуск через Docker Compose
+On the frontend, `src/app` starts the application and loads global styles. The home page and its public export live in `src/pages/home`.
 
-Из корня проекта запусти фронтенд, Envoy и gRPC-сервис одной командой.
+## Run with Docker Compose
+
+From the repository root, start the frontend, Envoy, and the gRPC service together.
 
 ```sh
 docker compose up --build --wait
 ```
 
-Фронтенд доступен на `http://127.0.0.1:5173`. Compose проверяет готовность всей цепочки запросом к API через Vite. Protobuf-дескриптор для Envoy создаётся при сборке образа.
+Open [Muzloto](http://127.0.0.1:5173) in your browser. Compose checks readiness by sending an API request through Vite. The image build generates the Protobuf descriptor for Envoy.
 
 ```sh
 curl --fail http://127.0.0.1:5173/api/v1/game/health
 ```
 
-Ожидаемый ответ — `{"ready":true}`. Если порт занят, выбери другой через `MUZLOTO_FRONTEND_PORT=5174 docker compose up --build --wait`. Для остановки используй `docker compose down`.
+The expected response is `{"ready":true}`. If port 5173 is busy, run `MUZLOTO_FRONTEND_PORT=5174 docker compose up --build --wait` and use port 5174 instead. Run `docker compose down` to stop the services.
 
-## Проверки
+## Development checks
 
-Для бэкенда нужны Rust через `rustup` и компилятор Protobuf `protoc` в `PATH`. Версия Rust закреплена в `backend/rust-toolchain.toml`.
+The backend requires Rust installed through `rustup` and the Protobuf compiler `protoc` on your `PATH`. The project pins the Rust version in `backend/rust-toolchain.toml`.
 
 ```sh
 cd backend
@@ -42,7 +44,7 @@ cargo check --workspace --locked
 cargo fmt --all --check
 ```
 
-Команды фронтенда из корня проекта.
+From the repository root, install the frontend dependencies, run the checks, and start the development server.
 
 ```sh
 cd frontend
@@ -53,23 +55,23 @@ yarn typecheck
 yarn dev
 ```
 
-`yarn build` собирает фронтенд для публикации. Vite в режиме разработки проксирует `/api/` на `127.0.0.1:8080`.
+Run `yarn build` in `frontend` to create a production build. During local development, Vite proxies `/api/` requests to `127.0.0.1:8080`.
 
-### Стиль кода
+### Code style
 
-Целевая ширина строки составляет 100 символов. Отступы составляют 4 пробела в Rust и 2 во фронтенде, Protobuf, YAML и JSON. Настройки редактора хранятся в `.editorconfig`. Для автоформатирования используй `cargo fmt --all` в `backend` и `yarn format` в `frontend`.
+Aim for 100 characters per line. Use four spaces for Rust and two for frontend code, Protobuf, YAML, and JSON. Editor settings live in `.editorconfig`. To format the code, run `cargo fmt --all` in `backend` and `yarn format` in `frontend`.
 
-Если рукописный файл вырастает примерно до 300 строк, проверь, можно ли выделить самостоятельный модуль или компонент. Размер файла служит ориентиром для ревью.
+When a handwritten file reaches about 300 lines, consider extracting a self-contained module or component during review.
 
-## Запуск API по отдельности
+## Run the API separately
 
-Запусти gRPC-сервис из каталога `backend`.
+Start the gRPC service from the `backend` directory.
 
 ```sh
 cargo run --locked -p game-service
 ```
 
-В другом терминале из того же каталога собери Protobuf-дескриптор и запусти Envoy через Docker Desktop.
+In a second terminal, open the same directory, generate the Protobuf descriptor, and start Envoy with Docker Desktop.
 
 ```sh
 protoc -I proto -I proto/vendor/googleapis \
@@ -81,4 +83,4 @@ docker run --rm -p 127.0.0.1:8080:8080 \
   envoyproxy/envoy:v1.40.2 -c /etc/envoy/envoy.yaml
 ```
 
-`curl --fail http://127.0.0.1:8080/api/v1/game/health` возвращает `{"ready":true}` при работающем сервисе. Envoy обращается к нему по `host.docker.internal:50051`.
+Envoy connects to the service at `host.docker.internal:50051`. When the service is ready, `curl --fail http://127.0.0.1:8080/api/v1/game/health` returns `{"ready":true}`.
