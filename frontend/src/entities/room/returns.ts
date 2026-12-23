@@ -1,6 +1,6 @@
 import { request, RoomError, type Room } from "./api";
 import { commandId, type Session } from "./lifecycle";
-import { attempt, clearAttempt, randomHex, saveSession } from "./session";
+import { attempt, clearAttempt, attemptName, saveSession } from "./session";
 
 export interface TicketData {
   id: string;
@@ -21,24 +21,25 @@ export function savedReturn(code: string): TicketData | null {
 export function clearReturn(code: string, id: string) {
   if (savedReturn(code)?.id === id) localStorage.removeItem(key(code));
 }
-export function requestCredentials() {
-  return { secret: randomHex(32), requestId: commandId() };
+export function pendingRestoreName(code: string, ticket: TicketData) {
+  return attemptName(code + "/" + ticket.id);
 }
-export async function requestReturn(
-  code: string,
-  name: string,
-  recoveryCode: string,
-  credentials: ReturnType<typeof requestCredentials>,
-) {
-  const { secret, requestId } = credentials;
-  const status = await request<ReturnStatus>("/" + code + "/returns", secret, {
-    requestId,
-    name,
-    recoveryCode,
-  });
-  const ticket = { id: status.id, secret, name };
-  localStorage.setItem(key(code), JSON.stringify(ticket));
-  return { ticket, status };
+export async function requestReturn(code: string, name: string, recoveryCode: string) {
+  const { token: secret, requestId } = attempt("return/" + code, name);
+  try {
+    const status = await request<ReturnStatus>("/" + code + "/returns", secret, {
+      requestId,
+      name,
+      recoveryCode,
+    });
+    const ticket = { id: status.id, secret, name };
+    localStorage.setItem(key(code), JSON.stringify(ticket));
+    clearAttempt(secret);
+    return { ticket, status };
+  } catch (error) {
+    if (error instanceof RoomError && error.status < 500) clearAttempt(secret);
+    throw error;
+  }
 }
 export function returnStatus(code: string, ticket: TicketData) {
   return request<ReturnStatus>("/" + code + "/returns/" + ticket.id, ticket.secret);

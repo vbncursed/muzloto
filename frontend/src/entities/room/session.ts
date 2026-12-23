@@ -25,6 +25,13 @@ export function attempt(code: string, name: string) {
   return { token, requestId };
 }
 
+export function attemptName(code: string): string | undefined {
+  const saved = sessionStorage.getItem(attemptKey)?.split(":");
+  if (!saved) return;
+  const [target, name] = JSON.parse(saved.slice(2).join(":"));
+  if (target === code) return name;
+}
+
 export function clearAttempt(token: string) {
   if (sessionStorage.getItem(attemptKey)?.startsWith(token + ":"))
     sessionStorage.removeItem(attemptKey);

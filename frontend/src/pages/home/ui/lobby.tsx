@@ -23,6 +23,15 @@ function useRoom(code: string, initial: Room | undefined, home: () => void) {
   const previousHost = useRef(initial?.hostId);
   const refreshNow = useRef(() => {});
   const [room, setRoom] = useState(initial);
+  const previousAccess = useRef(initial?.access);
+  useEffect(() => {
+    const access = room?.access;
+    if (!access) return;
+    if (previousAccess.current && previousAccess.current !== access) {
+      notify("success", access === "CLOSED" ? "Вход закрыт" : "Вход открыт");
+    }
+    previousAccess.current = access;
+  }, [room?.access]);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -97,8 +106,18 @@ function useRoom(code: string, initial: Room | undefined, home: () => void) {
   };
 }
 
-export function Lobby({ code, initial, home }: Props) {
-  const { room, error, update, session, ended } = useRoom(code, initial, home);
+export function Lobby({ code, initial, home: navigateHome }: Props) {
+  const { room, error, update, session, ended } = useRoom(code, initial, navigateHome);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  function home() {
+    if (mounted.current) navigateHome();
+  }
   const [selected, select] = useState("");
   const player =
     room?.selfId === room?.hostId

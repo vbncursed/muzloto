@@ -2,7 +2,7 @@ import { useState, useEffect, type SubmitEvent } from "react";
 import {
   clearReturn,
   savedReturn,
-  requestCredentials,
+  pendingRestoreName,
   requestReturn,
   returnStatus,
   restore,
@@ -24,11 +24,12 @@ export function RestorePlayer({ code, closed, onEnter, reload }: Props) {
   const [status, setStatus] = useState<ReturnStatus>();
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
-  const [credentials, setCredentials] = useState(requestCredentials);
-  const [retry, setRetry] = useState(false);
+  const [retryName, setRetryName] = useState(() =>
+    ticket ? pendingRestoreName(code, ticket) : undefined,
+  );
 
   useEffect(() => {
-    if (!ticket || retry) return;
+    if (!ticket || retryName) return;
     let active = true;
     let timer: number;
     async function check() {
@@ -58,40 +59,35 @@ export function RestorePlayer({ code, closed, onEnter, reload }: Props) {
       active = false;
       window.clearTimeout(timer);
     };
-  }, [ticket, code, reload, retry]);
+  }, [ticket, code, reload, retryName]);
 
   async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending) return;
     const data = new FormData(event.currentTarget);
-    const name = String(data.get(ticket ? "newName" : "previous") ?? ticket?.name ?? "").trim();
+    const name =
+      retryName ?? String(data.get(ticket ? "newName" : "previous") ?? ticket?.name ?? "").trim();
     if (!name) return setError("Введите имя.");
     setPending(true);
     setError("");
     try {
       if (ticket) {
-        setRetry(true);
+        setRetryName(name);
         onEnter(await restore(code, ticket, name));
       } else {
-        const result = await requestReturn(
-          code,
-          name,
-          String(data.get("recovery") ?? "").trim(),
-          credentials,
-        );
+        const result = await requestReturn(code, name, String(data.get("recovery") ?? "").trim());
         setStatus(result.status);
         setTicket(result.ticket);
       }
     } catch (e) {
       setError(message(e));
-      if (e instanceof RoomError) {
-        setRetry(false);
+      if (e instanceof RoomError && e.status < 500) {
+        setRetryName(undefined);
         if (e.reason === "NAME_TAKEN" && status) setStatus({ ...status, nameTaken: true });
         if (e.reason === "RETURN_EXPIRED" && ticket) {
           clearReturn(code, ticket.id);
           reload();
         }
-        if (!ticket) setCredentials(requestCredentials());
       }
     } finally {
       setPending(false);
@@ -119,6 +115,13 @@ export function RestorePlayer({ code, closed, onEnter, reload }: Props) {
           </label>
           <button className={styles.action} disabled={pending}>
             {closed ? "Запросить вход" : "Продолжить"}
+          </button>
+        </>
+      ) : retryName ? (
+        <>
+          <strong>Возвращаемся в комнату · {retryName}</strong>
+          <button disabled={pending} className={styles.action}>
+            Вернуться в комнату
           </button>
         </>
       ) : !status ? (
