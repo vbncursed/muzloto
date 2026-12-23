@@ -2,7 +2,8 @@ import { useEffect, useState, useRef } from "react";
 import { getRoom, RoomError, type Room } from "@/entities/room";
 import { notify } from "@/shared/ui/notifications";
 import { ModerationDialog } from "@/features/moderate-player";
-import styles from "./home-page.module.css";
+import { InvitePlayer } from "@/features/invite-player";
+import styles from "@/shared/ui/ticket.module.css";
 
 interface Props {
   code: string;
@@ -80,7 +81,10 @@ export function Lobby({ code, initial, home }: Props) {
                 </span>
               ))}
             </output>
-            <button onClick={copyCode}>Скопировать код</button>
+            <div className={styles.tools}>
+              <button onClick={copyCode}>Скопировать код</button>
+              <InvitePlayer code={code} />
+            </div>
           </div>
           <div aria-live="polite">
             <strong>Игроки · {room.members.length}</strong>

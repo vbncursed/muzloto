@@ -810,6 +810,7 @@ __metadata:
     "@vitejs/plugin-react": "npm:6.4.0"
     oxfmt: "npm:0.84.0"
     oxlint: "npm:1.99.0"
+    qrcode.react: "npm:4.2.0"
     react: "npm:19.3.1"
     react-dom: "npm:19.3.1"
     sonner: "npm:^2.0.8"
@@ -1050,6 +1051,15 @@ __metadata:
   version: 7.0.0
   resolution: "proc-log@npm:7.0.0"
   checksum: 10c0/b89c2d862604f35fec795477b0c7e376feab3ba0d4f4d291c4e959567442697cf451ac557d0623c1cc38af45a78128b983410f397a10c5d3a67f76c33de4754b
+  languageName: node
+  linkType: hard
+
+"qrcode.react@npm:4.2.0":
+  version: 4.2.0
+  resolution: "qrcode.react@npm:4.2.0"
+  peerDependencies:
+    react: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
+  checksum: 10c0/68c691d130e5fda2f57cee505ed7aea840e7d02033100687b764601f9595e1116e34c13876628a93e1a5c2b85e4efc27d30b2fda72e2050c02f3e1c4e998d248
   languageName: node
   linkType: hard
 

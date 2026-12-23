@@ -1,0 +1,12 @@
+.code {
+  display: block;
+  width: min(100%, 280px);
+  height: auto;
+  justify-self: center;
+  border-radius: 12px;
+}
+.hint {
+  color: #c6d7e8;
+  line-height: 1.55;
+  font-size: 15px;
+}

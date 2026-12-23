@@ -274,3 +274,23 @@
   background: #203952;
   letter-spacing: 2px;
 }
+.tools {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.ticket .tools > button {
+  padding: 0 12px;
+  background: #203952;
+  font-size: clamp(13px, 3.7vw, 15px);
+}
+.ticket .tools > button:last-of-type {
+  background: #236357;
+  color: white;
+}
+.back {
+  display: block;
+  margin: 0 auto 20px;
+}
