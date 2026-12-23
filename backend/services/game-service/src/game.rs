@@ -1,3 +1,5 @@
+mod room;
+use room::{Member, RoomState};
 use std::collections::{HashMap, hash_map::Entry};
 use std::sync::{Mutex, MutexGuard};
 
@@ -14,32 +16,118 @@ pub struct Game {
 
 #[derive(Default)]
 struct Store {
-    rooms: HashMap<String, Room>,
-    attempts: HashMap<(String, String, String), String>,
+    rooms: HashMap<String, RoomState>,
+    attempts: HashMap<String, Attempt>,
+}
+
+struct Attempt {
+    browser: String,
+    request_id: String,
+    name: String,
+    target: Option<String>,
+    code: String,
 }
 
 impl Store {
-    fn apply(
+    fn enter<T>(
         &mut self,
-        request_id: String,
-        code: &str,
+        request: &Request<T>,
         name: &str,
-        change: impl FnOnce(&mut HashMap<String, Room>) -> Result<Room, Status>,
+        request_id: &str,
+        target: Option<&str>,
     ) -> Result<Response<Room>, Status> {
-        if request_id.len() > 64 {
+        let token = session(request)?;
+        let browser = header(request, "x-browser-id")?;
+        validate_hex(browser, 32)?;
+        let name = player_name(name)?;
+        if request_id.len() > 64 || request_id.is_empty() {
             return Err(Status::invalid_argument("Invalid request ID"));
         }
-        let remember = !request_id.is_empty();
-        let key = (request_id, code.to_owned(), name.to_owned());
-        if let Some(code) = self.attempts.get(&key) {
-            return Ok(Response::new(self.rooms[code].clone()));
+        if let Some(previous) = self.attempts.get(token) {
+            if previous.browser != browser
+                || previous.request_id != request_id
+                || previous.name != name
+                || previous.target.as_deref() != target
+            {
+                return Err(Status::unauthenticated("Session already used"));
+            }
+            return self
+                .rooms
+                .get(&previous.code)
+                .ok_or_else(|| Status::not_found("Room not found"))?
+                .view(token)
+                .map(Response::new);
         }
-        let room = change(&mut self.rooms)?;
-        if remember {
-            self.attempts.insert(key, room.code.clone());
-        }
-        Ok(Response::new(room))
+        let member = Member::new(name.clone(), browser.into(), token.into())?;
+        let result = match target {
+            Some(code) => {
+                let room = self.room(code)?;
+                room.join(member)?;
+                room.view(token)?
+            }
+            None => self.create(member, token)?,
+        };
+
+        self.attempts.insert(
+            token.into(),
+            Attempt {
+                browser: browser.into(),
+                request_id: request_id.into(),
+                name,
+                target: target.map(str::to_owned),
+                code: result.code.clone(),
+            },
+        );
+        Ok(Response::new(result))
     }
+
+    fn room(&mut self, code: &str) -> Result<&mut RoomState, Status> {
+        if code.len() != 6 || !code.bytes().all(|digit| digit.is_ascii_digit()) {
+            return Err(Status::invalid_argument("Invalid room code"));
+        }
+        self.rooms
+            .get_mut(code)
+            .ok_or_else(|| Status::not_found("Room not found"))
+    }
+
+    fn create(&mut self, host: Member, token: &str) -> Result<Room, Status> {
+        for _ in 0..32 {
+            let random =
+                getrandom::u32().map_err(|_| Status::internal("Code generation failed"))?;
+            let code = (100_000 + random % 900_000).to_string();
+            if let Entry::Vacant(slot) = self.rooms.entry(code.clone()) {
+                return slot.insert(RoomState::new(code, host)).view(token);
+            }
+        }
+        Err(Status::resource_exhausted("Room codes unavailable"))
+    }
+}
+
+fn header<'a, T>(request: &'a Request<T>, key: &'static str) -> Result<&'a str, Status> {
+    request
+        .metadata()
+        .get(key)
+        .and_then(|v| v.to_str().ok())
+        .ok_or_else(|| Status::unauthenticated("Missing credentials"))
+}
+
+fn validate_hex(value: &str, length: usize) -> Result<(), Status> {
+    if value.len() != length
+        || !value
+            .bytes()
+            .all(|v| v.is_ascii_hexdigit() && !v.is_ascii_uppercase())
+    {
+        return Err(Status::unauthenticated("Invalid credentials"));
+    }
+    Ok(())
+}
+
+fn session<T>(request: &Request<T>) -> Result<&str, Status> {
+    let token = header(request, "authorization")?
+        .strip_prefix("Bearer ")
+        .ok_or_else(|| Status::unauthenticated("Missing session"))?;
+    validate_hex(token, 64)?;
+    Ok(token)
 }
 
 impl Game {
@@ -58,63 +146,29 @@ fn player_name(input: &str) -> Result<String, Status> {
     Ok(name.to_owned())
 }
 
-fn find_room<'a>(rooms: &'a mut HashMap<String, Room>, code: &str) -> Result<&'a mut Room, Status> {
-    if code.len() != 6 || !code.bytes().all(|digit| digit.is_ascii_digit()) {
-        return Err(Status::invalid_argument("Invalid room code"));
-    }
-    rooms
-        .get_mut(code)
-        .ok_or_else(|| Status::not_found("Room not found"))
-}
-
 #[tonic::async_trait]
 impl GameService for Game {
     async fn create_room(
         &self,
         request: Request<CreateRoomRequest>,
     ) -> Result<Response<Room>, Status> {
-        let input = request.into_inner();
-        let host = player_name(&input.name)?;
-        self.store()?.apply(input.request_id, "", &host, |rooms| {
-            for _ in 0..32 {
-                let random =
-                    getrandom::u32().map_err(|_| Status::internal("Code generation failed"))?;
-                let code = (100_000 + random % 900_000).to_string();
-                if let Entry::Vacant(slot) = rooms.entry(code.clone()) {
-                    let room = slot.insert(Room {
-                        code,
-                        players: vec![host.clone()],
-                    });
-                    return Ok(room.clone());
-                }
-            }
-            Err(Status::resource_exhausted("Room codes unavailable"))
-        })
+        let input = request.get_ref();
+        self.store()?
+            .enter(&request, &input.name, &input.request_id, None)
     }
 
     async fn join_room(&self, request: Request<JoinRoomRequest>) -> Result<Response<Room>, Status> {
-        let input = request.into_inner();
-        let name = player_name(&input.name)?;
+        let input = request.get_ref();
         self.store()?
-            .apply(input.request_id, &input.code, &name, |rooms| {
-                let room = find_room(rooms, &input.code)?;
-                let normalized = name.to_lowercase();
-                if room
-                    .players
-                    .iter()
-                    .any(|player| player.to_lowercase() == normalized)
-                {
-                    return Err(Status::already_exists("Name taken"));
-                }
-                room.players.push(name.clone());
-                Ok(room.clone())
-            })
+            .enter(&request, &input.name, &input.request_id, Some(&input.code))
     }
 
     async fn get_room(&self, request: Request<GetRoomRequest>) -> Result<Response<Room>, Status> {
-        let mut store = self.store()?;
-        let room = find_room(&mut store.rooms, &request.get_ref().code)?;
-        Ok(Response::new(room.clone()))
+        let token = session(&request)?;
+        self.store()?
+            .room(&request.get_ref().code)?
+            .view(token)
+            .map(Response::new)
     }
 
     async fn get_health(
@@ -124,3 +178,6 @@ impl GameService for Game {
         Ok(Response::new(HealthResponse { ready: true }))
     }
 }
+
+#[cfg(test)]
+mod tests;

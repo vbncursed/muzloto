@@ -40,7 +40,15 @@ message GetRoomRequest {
   string code = 1;
 }
 
+message Player {
+  string id = 1;
+  string name = 2;
+}
+
 message Room {
   string code = 1;
   repeated string players = 2;
+  repeated Player members = 3;
+  string host_id = 4;
+  string self_id = 5;
 }
