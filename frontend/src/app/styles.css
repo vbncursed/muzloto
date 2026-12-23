@@ -7,6 +7,12 @@ body {
   margin: 0;
 }
 
+#notifications {
+  position: fixed;
+  inset: 0 auto auto 0;
+  z-index: 9999;
+  text-align: left;
+}
 body [data-sonner-toaster][data-sonner-theme="dark"] {
   font-family: inherit;
   --normal-bg: #133833;

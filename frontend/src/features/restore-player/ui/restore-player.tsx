@@ -98,7 +98,7 @@ export function RestorePlayer({ code, closed, onEnter, reload }: Props) {
     <form className={styles.body} onSubmit={submit}>
       {!ticket ? (
         <>
-          <strong>Восстановить участие</strong>
+          <strong>Восстановить участие · {code}</strong>
           <label>
             Прежнее имя
             <input name="previous" required maxLength={24} autoComplete="nickname" />

@@ -9,6 +9,7 @@ import {
   type Draft,
 } from "@/entities/room";
 import { Dialog } from "@/shared/ui/dialog";
+import { notify } from "@/shared/ui/notifications";
 import { copyText } from "@/shared/ui/copy-text";
 import styles from "@/shared/ui/room-actions.module.css";
 
@@ -26,12 +27,10 @@ export function LeaveRoom({
   const [draft, setDraft] = useState<Draft>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [copied, setCopied] = useState(false);
   const [id, setId] = useState("");
   async function open() {
     setBusy(true);
     setError("");
-    setCopied(false);
     const requestId = commandId();
     setId(requestId);
     try {
@@ -59,10 +58,9 @@ export function LeaveRoom({
   async function copy(value: string) {
     try {
       await copyText(value);
-      setCopied(true);
-      setError("");
+      notify("success", "Код скопирован");
     } catch {
-      setError("Не удалось скопировать. Сохраните код вручную.");
+      notify("error", "Не удалось скопировать. Сохраните код вручную.");
     }
   }
   function cancel() {
@@ -83,14 +81,13 @@ export function LeaveRoom({
                 Новым ведущим станет <strong>{draft.successor.name}</strong>.
               </p>
             )}
-            Сохраните персональный код для возврата с другого устройства. Если вход закрыт,
-            понадобится разрешение ведущего.
+            Комната {session.code}. На главной выберите «Восстановить участие» и введите прежнее
+            имя. На другом устройстве понадобится ещё и персональный код.
           </div>
           <div className={styles.secret}>
+            <span>Персональный код</span>
             <code>{draft.recoveryCode}</code>
-            <button onClick={() => copy(draft.recoveryCode)}>
-              {copied ? "Код скопирован" : "Скопировать код"}
-            </button>
+            <button onClick={() => copy(draft.recoveryCode)}>Скопировать код</button>
           </div>
           {error && <p role="alert">{error}</p>}
           <button className={styles.danger} disabled={busy} onClick={() => confirm(draft)}>

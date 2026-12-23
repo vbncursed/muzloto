@@ -1,3 +1,19 @@
+const departedKey = "muzloto.departed";
+function storedRoom(code: string | null) {
+  return code && /^\d{6}$/.test(code) ? code : null;
+}
+export function departedRoom() {
+  return storedRoom(localStorage.getItem(departedKey));
+}
+export function clearDeparture(code: string) {
+  if (departedRoom() === code) localStorage.removeItem(departedKey);
+}
+export function recordDeparture(code: string, token: string) {
+  if (loadSession(code)?.token !== token) return;
+  localStorage.setItem(departedKey, code);
+  forgetSession(code, token);
+}
+
 const lastKey = "muzloto.last";
 const attemptKey = "muzloto.attempt";
 const browserKey = "muzloto.browser";
@@ -39,8 +55,7 @@ export function clearAttempt(token: string) {
 
 const currentKey = "muzloto.room";
 export function currentRoom() {
-  const code = sessionStorage.getItem(currentKey);
-  return code && /^\d{6}$/.test(code) ? code : null;
+  return storedRoom(sessionStorage.getItem(currentKey));
 }
 export function selectRoom(code?: string) {
   if (code) sessionStorage.setItem(currentKey, code);
@@ -48,6 +63,7 @@ export function selectRoom(code?: string) {
 }
 
 export function saveSession(code: string, token: string) {
+  clearDeparture(code);
   localStorage.setItem(sessionKey(code), token);
   localStorage.setItem(lastKey, code);
   clearAttempt(token);

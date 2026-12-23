@@ -1,5 +1,5 @@
 import { createPortal } from "react-dom";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import styles from "./dialog.module.css";
 
 export function Dialog({
@@ -14,10 +14,16 @@ export function Dialog({
   busy?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const dialog = ref.current!;
+    // A native modal makes everything outside it inert, including live regions.
+    const notifications = document.getElementById("notifications")!;
+    dialog.append(notifications);
     dialog.showModal();
-    return () => dialog.close();
+    return () => {
+      document.body.append(notifications);
+      dialog.close();
+    };
   }, []);
   return createPortal(
     <dialog
