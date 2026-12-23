@@ -10,3 +10,6 @@ export {
 } from "./api";
 export { lastRoom, loadSession, currentRoom, selectRoom } from "./session";
 export { parseInvite, inviteUrl } from "./invite";
+export { watchSession } from "./session";
+export { type Access, type PendingReturn } from "./api";
+export * from "./lifecycle";

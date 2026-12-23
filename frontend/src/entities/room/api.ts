@@ -11,7 +11,15 @@ export interface Player {
   id: string;
   name: string;
 }
+export type Access = "OPEN" | "CLOSED";
+export interface PendingReturn {
+  id: string;
+  name: string;
+  createdAt: string;
+}
 export interface Room {
+  access: Access;
+  pendingReturns?: PendingReturn[];
   code: string;
   members: Player[];
   selfId: string;
@@ -21,6 +29,15 @@ export interface Room {
 export type Action = "REMOVE" | "BLOCK";
 const base = "/api/v1/rooms";
 const reasons: Record<string, string> = {
+  ROOM_ENDED: "Комната больше не существует.",
+  LEFT: "Вы вышли из комнаты.",
+  JOIN_CLOSED: "Ведущий временно закрыл вход.",
+  RETURN_DENIED: "Проверьте прежнее имя и персональный код.",
+  RETURN_EXISTS: "Заявка уже отправлена с другого устройства.",
+  RETURN_EXPIRED: "Заявка больше не действует.",
+  RETURN_DECIDED: "Заявка уже рассмотрена.",
+  STALE_LEAVE: "Откройте окно выхода заново.",
+  TOO_MANY_ATTEMPTS: "Слишком много попыток. Подождите минуту.",
   BLOCKED: "Вход в эту комнату заблокирован",
   REMOVED: "Вас удалили из комнаты",
   ALREADY_JOINED: "Вы уже в этой комнате.",
@@ -35,7 +52,7 @@ const messages: Record<number, string> = {
 export class RoomError extends Error {
   constructor(
     public status: number,
-    reason?: string,
+    public reason?: string,
   ) {
     super(
       (reason && reasons[reason]) ||
@@ -45,12 +62,12 @@ export class RoomError extends Error {
   }
 }
 
-async function request(path: string, token: string, body?: object): Promise<Room> {
+export async function request<T = Room>(path: string, token?: string, body?: object): Promise<T> {
   const response = await fetch(base + path, {
     method: body ? "POST" : "GET",
     headers: {
       "Content-Type": "application/json",
-      Authorization: "Bearer " + token,
+      ...(token ? { Authorization: "Bearer " + token } : {}),
       "x-browser-id": browserId(),
     },
     body: body ? JSON.stringify(body) : undefined,
@@ -71,21 +88,21 @@ async function enter(code: string, name: string) {
     saveSession(room.code, token);
     return room;
   } catch (error) {
-    if (error instanceof RoomError && error.status === 401) clearAttempt(token);
+    if (error instanceof RoomError && [400, 401, 403, 404, 409].includes(error.status))
+      clearAttempt(token);
     throw error;
   }
 }
 
 export const createRoom = (name: string) => enter("", name);
 
-export async function getRoom(code: string) {
-  const session = loadSession(code);
+export async function getRoom(code: string, session = loadSession(code)) {
   if (!session) throw new RoomError(401);
   try {
     return await request("/" + code, session.token);
   } catch (error) {
     if (error instanceof RoomError && [401, 403, 404].includes(error.status))
-      forgetSession(code, session.token);
+      forgetSession(code, session.token, error.reason === "ROOM_ENDED");
     throw error;
   }
 }

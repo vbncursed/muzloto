@@ -3,7 +3,7 @@ const attemptKey = "muzloto.attempt";
 const browserKey = "muzloto.browser";
 const sessionKey = (code: string) => "muzloto.session." + code;
 
-function randomHex(bytes: number) {
+export function randomHex(bytes: number) {
   return Array.from(crypto.getRandomValues(new Uint8Array(bytes)), (byte) =>
     byte.toString(16).padStart(2, "0"),
   ).join("");
@@ -48,7 +48,7 @@ export function saveSession(code: string, token: string) {
 
 export function loadSession(code: string) {
   const token = localStorage.getItem(sessionKey(code));
-  return token ? { code, token } : null;
+  return token && token !== "ENDED" ? { code, token } : null;
 }
 
 export function lastRoom() {
@@ -56,8 +56,18 @@ export function lastRoom() {
   return code && loadSession(code) ? code : null;
 }
 
-export function forgetSession(code: string, token: string) {
+export function forgetSession(code: string, token: string, ended = false) {
   if (loadSession(code)?.token !== token) return;
-  localStorage.removeItem(sessionKey(code));
+  if (ended) localStorage.setItem(sessionKey(code), "ENDED");
+  else localStorage.removeItem(sessionKey(code));
   if (localStorage.getItem(lastKey) === code) localStorage.removeItem(lastKey);
+}
+
+export function watchSession(code: string, token: string, changed: (ended: boolean) => void) {
+  function listener(event: StorageEvent) {
+    if (event.key === sessionKey(code) && event.oldValue === token && event.newValue !== token)
+      changed(event.newValue === "ENDED");
+  }
+  window.addEventListener("storage", listener);
+  return () => window.removeEventListener("storage", listener);
 }
