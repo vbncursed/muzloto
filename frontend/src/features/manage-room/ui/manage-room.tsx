@@ -23,11 +23,12 @@ export function ManageRoom({ room, session, update, home, dismiss }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const closed = room.access === "CLOSED";
+  const nextAccess = closed ? "OPEN" : "CLOSED";
   async function change() {
     setBusy(true);
     setError("");
     try {
-      update(await setRoomAccess(session, closed ? "OPEN" : "CLOSED", commandId()));
+      update(await setRoomAccess(session, nextAccess, commandId()));
       dismiss();
     } catch (e) {
       setError(message(e));
@@ -50,11 +51,14 @@ export function ManageRoom({ room, session, update, home, dismiss }: Props) {
     setEndId("");
     setError("");
   }
+  const alert = error && <p role="alert">{error}</p>;
   return (
     <>
-      <button disabled={busy} onClick={change}>
-        {closed ? "Открыть вход" : "Закрыть вход"}
-      </button>
+      {room.game.phase === "LOBBY" && (
+        <button disabled={busy} onClick={change}>
+          {closed ? "Открыть вход" : "Закрыть вход"}
+        </button>
+      )}
       <button
         className={styles.secondary}
         disabled={busy}
@@ -66,7 +70,7 @@ export function ManageRoom({ room, session, update, home, dismiss }: Props) {
       >
         Завершить комнату
       </button>
-      {!endId && error && <p role="alert">{error}</p>}
+      {!endId && alert}
       {endId && (
         <Dialog title="Завершить комнату?" busy={busy} onClose={cancel}>
           <div className={styles.hint}>
@@ -79,7 +83,7 @@ export function ManageRoom({ room, session, update, home, dismiss }: Props) {
           <button className={styles.danger} disabled={busy} onClick={finish}>
             Завершить для всех
           </button>
-          {error && <p role="alert">{error}</p>}
+          {alert}
         </Dialog>
       )}
     </>

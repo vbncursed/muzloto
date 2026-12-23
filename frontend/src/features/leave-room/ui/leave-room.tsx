@@ -13,17 +13,13 @@ import { notify } from "@/shared/ui/notifications";
 import { copyText } from "@/shared/ui/copy-text";
 import styles from "@/shared/ui/room-actions.module.css";
 
-export function LeaveRoom({
-  session,
-  host = false,
-  home,
-  dismiss,
-}: {
+interface Props {
   dismiss: () => void;
   host?: boolean;
   session: Session;
   home: () => void;
-}) {
+}
+function useLeave({ session, host, home, dismiss }: Props) {
   const [draft, setDraft] = useState<Draft>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -55,25 +51,30 @@ export function LeaveRoom({
       setBusy(false);
     }
   }
-  async function copy(value: string) {
-    try {
-      await copyText(value);
-      notify("success", "Код скопирован");
-    } catch {
-      notify("error", "Не удалось скопировать. Сохраните код вручную.");
-    }
-  }
   function cancel() {
     setDraft(undefined);
     setError("");
   }
+  return { draft, busy, error, cancel, open, confirm };
+}
+async function copy(value: string) {
+  try {
+    await copyText(value);
+    notify("success", "Код скопирован");
+  } catch {
+    notify("error", "Не удалось скопировать. Сохраните код вручную.");
+  }
+}
+
+export function LeaveRoom(props: Props) {
+  const { host, session } = props;
+  const { draft, busy, error, cancel, open, confirm } = useLeave(props);
   return (
     <>
       <button className={host ? undefined : styles.secondary} disabled={busy} onClick={open}>
         {host ? "На главную" : "Выйти из комнаты"}
       </button>
-      {!draft && error && <p role="alert">{error}</p>}
-      {draft && (
+      {draft ? (
         <Dialog title="Выйти из комнаты?" busy={busy} onClose={cancel}>
           <div className={styles.hint}>
             {draft.successor && (
@@ -97,6 +98,8 @@ export function LeaveRoom({
             Отмена
           </button>
         </Dialog>
+      ) : (
+        error && <p role="alert">{error}</p>
       )}
     </>
   );

@@ -1,0 +1,52 @@
+.grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 4px;
+  padding: 7px;
+  border-radius: 15px;
+  background: #0e1c2f;
+  user-select: none;
+  font-variant-numeric: tabular-nums;
+}
+.grid > div {
+  display: grid;
+  place-items: center;
+  position: relative;
+  aspect-ratio: 1;
+  background: #223953;
+  border-radius: 8px;
+  font-weight: 800;
+  font-size: clamp(15px, 4.6vw, 19px);
+  transition:
+    background 200ms,
+    color 200ms;
+}
+.grid [data-hit="true"] {
+  background: #23584f;
+  color: #d5fff3;
+}
+.grid [data-hit="true"]::after {
+  content: "";
+  position: absolute;
+  inset: 8%;
+  border-radius: 50%;
+  border: 1.5px solid var(--pine);
+  transform: rotate(-12deg) scale(1.05, 0.93);
+}
+.grid [data-line="true"] {
+  color: #14273b;
+  background: #efc581;
+}
+.grid [data-line="true"]::after {
+  border-color: #69400d;
+}
+.grid [data-fresh="true"]::after {
+  border-width: 2px;
+  animation: stamp 0.34s cubic-bezier(0.18, 0.84, 0.24, 1.14) both;
+}
+@keyframes stamp {
+  from {
+    opacity: 0;
+    transform: scale(1.55) rotate(-30deg);
+  }
+}

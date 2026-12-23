@@ -18,21 +18,21 @@ static_resources:
                       domains: ["*"]
                       routes:
                         - match:
-                            prefix: /muzloto.game.v1.GameService/
+                            prefix: /muzloto.game.v1.RoomService/
                           route:
-                            cluster: game_service
+                            cluster: room_service
                 http_filters:
                   - name: envoy.filters.http.grpc_json_transcoder
                     typed_config:
                       "@type": type.googleapis.com/envoy.extensions.filters.http.grpc_json_transcoder.v3.GrpcJsonTranscoder
                       proto_descriptor: /etc/envoy/proto.pb
                       convert_grpc_status: true
-                      services: [muzloto.game.v1.GameService]
+                      services: [muzloto.game.v1.RoomService]
                   - name: envoy.filters.http.router
                     typed_config:
                       "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
   clusters:
-    - name: game_service
+    - name: room_service
       type: STRICT_DNS
       connect_timeout: 2s
       typed_extension_protocol_options:
@@ -41,7 +41,7 @@ static_resources:
           explicit_http_config:
             http2_protocol_options: {}
       load_assignment:
-        cluster_name: game_service
+        cluster_name: room_service
         endpoints:
           - lb_endpoints:
               - endpoint:

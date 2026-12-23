@@ -4,7 +4,7 @@ package muzloto.game.v1;
 
 import "google/api/annotations.proto";
 
-service GameService {
+service RoomService {
   rpc CreateRoom(CreateRoomRequest) returns (Room) {
     option (google.api.http) = {post: "/api/v1/rooms" body: "*"};
   }
@@ -47,6 +47,12 @@ service GameService {
   rpc EndRoom(EndRoomRequest) returns (CommandResult) {
     option (google.api.http) = {post: "/api/v1/rooms/{code}/end" body: "*"};
   }
+  rpc GetClip(ClipRequest) returns (AudioClip) {
+    option (google.api.http) = {get: "/api/v1/rooms/{code}/clips/{number}"};
+  }
+  rpc Play(PlayRequest) returns (Room) {
+    option (google.api.http) = {post: "/api/v1/rooms/{code}/play" body: "*"};
+  }
   rpc GetHealth(HealthRequest) returns (HealthResponse) {
     option (google.api.http) = {get: "/api/v1/game/health"};
   }
@@ -88,6 +94,7 @@ message Room {
   string self_id = 5;
   Access access = 6;
   repeated PendingReturn pending_returns = 7;
+  GameView game = 8;
 }
 
 enum Action {
@@ -187,4 +194,104 @@ message DecideReturnRequest {
 message EndRoomRequest {
   string code = 1;
   string request_id = 2;
+}
+
+message PlayRequest {
+  string code = 1;
+  string request_id = 2;
+  string action = 3;
+  uint32 card = 4;
+  uint32 revision = 5;
+}
+
+message GameView {
+  string phase = 1;
+  uint32 revision = 2;
+  uint32 round = 3;
+  repeated Seat seats = 4;
+  repeated uint32 numbers = 5;
+  repeated uint32 drawn = 6;
+  repeated RoundResult results = 7;
+  repeated MatchRecord history = 8;
+  bool music_ready = 9;
+  Track current_track = 10;
+  Track next_track = 11;
+  uint32 match_number = 12;
+}
+
+message Seat {
+  string player_id = 1;
+  string name = 2;
+  uint32 card = 3;
+  bool ready = 4;
+}
+
+message RoundResult {
+  uint32 round = 1;
+  repeated Seat winners = 2;
+}
+
+message MatchRecord {
+  uint32 match_number = 1;
+  uint32 duration_seconds = 2;
+  repeated Seat players = 3;
+  repeated RoundResult results = 4;
+  repeated uint32 drawn = 5;
+  bool aborted = 6;
+  repeated Track tracks = 7;
+}
+
+message Track {
+  uint32 number = 1;
+  string artist = 2;
+  string title = 3;
+  string file = 4;
+  uint32 start_seconds = 5;
+  uint32 duration_seconds = 6;
+}
+
+message ClipRequest {
+  string code = 1;
+  uint32 number = 2;
+}
+
+message AudioClip {
+  bytes data = 1;
+}
+
+// Internal services have no HTTP bindings.
+service MusicService {
+  rpc ListTracks(HealthRequest) returns (Catalogue);
+  rpc ReadClip(ClipRequest) returns (AudioClip);
+}
+
+message Catalogue {
+  repeated Track tracks = 1;
+}
+
+service GameEngine {
+  rpc Resolve(ResolveRequest) returns (MatchState);
+  rpc GetHealth(HealthRequest) returns (HealthResponse);
+}
+
+message ResolveRequest {
+  MatchState state = 1;
+  PlayRequest command = 2;
+  string player_id = 3;
+  bool host = 4;
+  repeated Track tracks = 5;
+}
+
+message MatchState {
+  string phase = 1;
+  uint32 revision = 2;
+  uint32 round = 3;
+  repeated Seat seats = 4;
+  repeated Track remaining = 5;
+  repeated Track played = 6;
+  repeated RoundResult results = 7;
+  repeated MatchRecord history = 8;
+  uint64 started_ms = 9;
+  string last_actor = 10;
+  PlayRequest last_command = 11;
 }

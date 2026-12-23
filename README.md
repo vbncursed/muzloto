@@ -1,6 +1,6 @@
 # Muzloto
 
-Muzloto is a music bingo game with a desktop-style interface designed for phones. Players listen to music and mark the songs they recognize on their cards.
+Muzloto is a music bingo game with a desktop-style interface designed for phones. A host plays local MP3 clips for everyone in the room. Players mark numbers on printed cards and follow a matching digital card on their phones.
 
 Hosts can create rooms, remove players and block a browser for the life of a room. Everyone in the lobby can share a six-digit code or a QR invitation.
 
@@ -8,7 +8,9 @@ Hosts can create rooms, remove players and block a browser for the life of a roo
 
 | Directory | Purpose |
 | --- | --- |
-| `backend/services/game-service` | Game microservice built with Rust, Tokio, and Tonic |
+| `backend/services/room-service` | Sessions, admission, card reservations, gRPC orchestration and durable room state |
+| `backend/services/game-service` | Stateless draw engine, card selection, round rules, ties and scoring |
+| `backend/services/music-service` | Fixed music catalogue, validation and clip reads |
 | `backend/crates/game-api` | Rust client and server interfaces generated from Protobuf |
 | `backend/proto` | Versioned gRPC contracts |
 | `backend/gateway` | Envoy gateway for translating between HTTP/JSON and gRPC |
@@ -18,9 +20,35 @@ Services communicate over gRPC. The browser sends HTTP requests with JSON to `/a
 
 On the frontend, `src/app` starts the application and loads global styles. The home page and its public export live in `src/pages/home`.
 
+## Prepare a playlist
+
+Install Python 3, FFmpeg and ffprobe. Run one of these commands from the repository root with an empty `media/` directory.
+
+```sh
+# Use up to 90 MP3s from a folder. Fill missing slots with generated melodies.
+python3 tools/prepare_music.py "/path/to/music" --demo-fill
+
+# Alternatively, create a complete demo set without a music library.
+python3 tools/prepare_music.py --demo-fill
+```
+
+Files are sorted by path. Number 1 maps to `media/tracks/01.mp3` through number 90 at `90.mp3`. The importer extracts up to 30 seconds from each original and generates 12-second demo melodies. It leaves originals untouched. Use music you have permission to play. The audio and `media/playlist.json` stay out of Git.
+
+The JSON array has one entry per clip, for example `{"number":1,"artist":"Band","title":"Song","file":"01.mp3","startSeconds":0,"durationSeconds":30}`. Timing is relative to the extracted clip. Each file must be a non-empty MP3 up to 3,000,000 bytes. Keep the mapping fixed while rooms are active. To replace the collection, prepare a separate folder with `--out`, switch it in between sessions, then recreate the music service. An incomplete collection leaves the lobby available but prevents starting a game.
+
+## Play a game
+
+1. Print [40 numbered cards](frontend/public/cards.pdf) at actual size, four cards on each A4 sheet. Each card has 36 different numbers. Each number from 1 to 90 appears on 16 cards.
+2. The host creates a room and shares the QR invitation. Each of 2–40 players selects the number printed on their card. Selection means ready. Occupied cards are unavailable. The host has no card.
+3. Start the game, then press **Первый трек**. Only the host plays audio. **Следующий трек** plays a new clip and reveals its number. Pause and replay never draw a new number. Refreshing the page restores game state. Resume sound with a tap.
+4. Round one requires a complete row. Round two requires a row and a column. Round three also requires either full corner-to-corner diagonal. Marks carry over. The engine checks on every draw and at the start of each new round. Everyone who qualifies together wins, including previous winners.
+5. The host advances rounds manually. **Новая игра** clears marks and keeps cards reserved. Each player confirms their card or selects a free replacement. The room menu shows match history, winners and cumulative results.
+
+While playing, admission stays closed and the host cannot leave or transfer control. Registered players may recover their seats with host approval. The host can end a match early with confirmation. Ending the room is a separate action that ends access to its history.
+
 ## Run with Docker Compose
 
-From the repository root, start the frontend, Envoy, and the gRPC service together.
+From the repository root, start the frontend, Envoy, all three Rust services and PostgreSQL 19. For a private installation, set a unique URL-safe `POSTGRES_PASSWORD` in the ignored root `.env` file before initializing the database. The fallback password is for local development only.
 
 ```sh
 docker compose up --build --wait
@@ -50,7 +78,7 @@ Only the frontend is published. Use HTTP only for trusted local testing. For pro
 
 Use the menu beside **Пригласить** in the lobby. For a regular player, **На главную** keeps the seat and allows resuming from the same browser.
 
-For the host, **На главную** immediately ends a room with no other players. Otherwise the host sees a recovery code and the next host’s name. Confirming releases the former host’s seat and transfers control to the earliest remaining player in join order. Admission, blocks and pending requests stay in place. If that player leaves before confirmation, reopen the dialog to check the new successor.
+Outside a running game, the host’s **На главную** action immediately ends a room with no other players. Otherwise the host sees a recovery code and the next host’s name. Confirming releases the former host’s seat and transfers control to the earliest remaining player in join order. Admission, blocks and pending requests stay in place. If that player leaves before confirmation, reopen the dialog to check the new successor.
 
 - **Закрыть вход** pauses admission by code and QR. Current players stay connected. The host can review return requests in the lobby. **Открыть вход** allows new players again. Changing admission clears outstanding requests and approvals.
 - **Выйти из комнаты** shows a personal recovery code. Save it privately before confirming. Confirmation releases your name immediately. Cancelling leaves your membership intact.
@@ -58,7 +86,9 @@ For the host, **На главную** immediately ends a room with no other play
 
 Only players who left voluntarily can request readmission while entry is closed. Open the invitation or try joining by room number, then select **Восстановить участие**. Enter your previous name. On another browser, also enter the personal recovery code. Wait for the host to approve and choose a different name if yours is taken. A successful return consumes the code.
 
-A single game-service process holds rooms, blocks, requests and retired room numbers in memory. Restarting it clears this state. If a number is reused after a restart, an old invitation may point to a different room.
+PostgreSQL persists rooms, memberships, admission and return requests, the active draw order, history, printed card layouts and music metadata. The named `game-data` volume survives container restarts and `docker compose down`. Removing volumes erases that data. Migrations run at startup. Treat the database and backups as sensitive because snapshots contain session credentials. Keep the database private.
+
+Envoy exposes only the room API. The room service authorizes callers, sends a game snapshot and command to the engine, then checks the snapshot again under a database row lock before committing. Stale commands fail without changing game state. The music service mounts the local media directory read-only and serves clips over internal gRPC. The public clip route requires the host session and is restricted to the current or next track.
 
 ## Sessions and moderation
 
@@ -70,6 +100,8 @@ All routes below are relative to `/api/v1/rooms/{code}`. Deploy the service, gat
 
 | Method | Path | Purpose |
 | --- | --- | --- |
+| POST | `/play` | Submit a command with `requestId`, current `revision`, `action` and optional `card` |
+| GET | `/clips/{number}` | Fetch an authorized MP3 as base64 JSON |
 | GET | `/access` | Check admission without joining |
 | POST | `/access` | Set admission to `OPEN` or `CLOSED` as host |
 | POST | `/host/home` | End a solo room immediately or prepare a host departure for confirmation via `/leave` |
@@ -87,7 +119,7 @@ The backend requires Rust installed through `rustup` and the Protobuf compiler `
 ```sh
 cd backend
 cargo check --workspace --locked
-cargo test --locked -p game-service
+cargo test --workspace --locked
 cargo fmt --all --check
 ```
 
@@ -99,6 +131,8 @@ yarn install --immutable
 yarn lint
 yarn format:check
 yarn typecheck
+yarn test
+yarn build
 yarn dev
 ```
 
@@ -112,13 +146,15 @@ When a handwritten file reaches about 300 lines, consider extracting a self-cont
 
 ## Run the API separately
 
-Start the gRPC service from the `backend` directory.
+Start all three processes in separate terminals from `backend/`. Set `DATABASE_URL` to an accessible PostgreSQL database for the room and music services. The default internal ports are 50051 for rooms, 50052 for games and 50053 for music.
 
 ```sh
+cargo run --locked -p music-service
 cargo run --locked -p game-service
+cargo run --locked -p room-service
 ```
 
-In a second terminal, open the same directory, generate the Protobuf descriptor, and start Envoy with Docker Desktop.
+In another terminal, open the same directory, generate the Protobuf descriptor, and start Envoy with Docker Desktop.
 
 ```sh
 protoc -I proto -I proto/vendor/googleapis \
@@ -131,3 +167,16 @@ docker run --rm -p 127.0.0.1:8080:8080 \
 ```
 
 Envoy connects to the service at `host.docker.internal:50051`. When the service is ready, `curl --fail http://127.0.0.1:8080/api/v1/game/health` returns `{"ready":true}`.
+
+## Integration checks
+
+To include the database integration tests, run `TEST_DATABASE_URL=... cargo test --workspace --locked -- --include-ignored` from `backend/` with a dedicated disposable database. They write test records and replace the catalogue.
+
+With the local playlist ready, verify a complete match against the printed deck and restart the isolated test stack mid-game from the repository root.
+
+```sh
+export COMPOSE_PROJECT_NAME=muzloto-bingo MUZLOTO_FRONTEND_PORT=5174
+docker compose up --build --wait
+node tools/check_game.mjs --restart
+docker compose down
+```

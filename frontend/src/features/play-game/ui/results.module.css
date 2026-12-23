@@ -1,0 +1,64 @@
+.winners {
+  display: grid;
+  text-align: left;
+  font-weight: 700;
+}
+.winners section {
+  display: grid;
+  grid-template-columns: 58px 1fr;
+  gap: 10px;
+  padding: 12px 0;
+  border-top: 1px dashed #395169;
+}
+.winners strong {
+  color: #efc581;
+}
+.winners b {
+  color: var(--pine);
+  white-space: nowrap;
+}
+.winners section > div {
+  display: grid;
+  gap: 6px;
+}
+.caption {
+  font-size: 14px;
+  color: #c6d7e8;
+}
+.inline {
+  display: grid;
+  gap: 5px;
+}
+.inline button:first-child {
+  color: #efc581;
+  background: #263c52;
+}
+.confetti {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.confetti i {
+  position: absolute;
+  top: -12px;
+  height: 10px;
+  width: 5px;
+  background: var(--red);
+  animation: fall 1.65s ease-in both;
+}
+.confetti i:nth-child(3n) {
+  background: #efc581;
+}
+.confetti i:nth-child(3n + 1) {
+  background: var(--pine);
+}
+@keyframes fall {
+  from {
+    transform: translateX(10px) rotate(25deg);
+  }
+  to {
+    opacity: 0;
+    transform: translate(-28px, 330px) rotate(465deg);
+  }
+}

@@ -5,10 +5,43 @@ import {
   joinRoom,
   lastRoom,
   RoomError,
+  message,
   type Room,
 } from "@/entities/room";
 import styles from "@/shared/ui/ticket.module.css";
 
+function readEntry(
+  event: SubmitEvent<HTMLFormElement>,
+  join: boolean,
+  invite?: string,
+): { error: string } | { code: string; name: string } | null {
+  const data = new FormData(event.currentTarget);
+  const name = String(data.get("name")).trim();
+  const code = invite ?? String(data.get("code") ?? "").trim();
+  if (join && !/^\d{6}$/.test(code)) {
+    return { error: invalidCode(code) };
+  }
+  if (isRestore(event)) {
+    location.assign("/join/" + code + "#restore");
+    return null;
+  }
+  if (!name) return { error: "Введите имя." };
+
+  return { code, name };
+}
+function invalidCode(code: string) {
+  return /^[a-z0-9]{4}-?[a-z0-9]{4}$/i.test(code)
+    ? "Это персональный код. Введите 6 цифр из лобби и выберите «Восстановить участие»."
+    : "Введите 6 цифр из лобби.";
+}
+function isRestore(event: SubmitEvent<HTMLFormElement>) {
+  return (
+    (event.nativeEvent as globalThis.SubmitEvent).submitter?.getAttribute("value") === "restore"
+  );
+}
+function isClosed(reason: unknown) {
+  return reason instanceof RoomError && reason.reason === "JOIN_CLOSED";
+}
 function useEntry(onEnter: (room: Room) => void, invite?: string) {
   const [join, setJoin] = useState(!!invite);
   const [pending, setPending] = useState(false);
@@ -16,36 +49,21 @@ function useEntry(onEnter: (room: Room) => void, invite?: string) {
   async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending) return;
-    const data = new FormData(event.currentTarget);
-    const name = String(data.get("name")).trim();
-    const code = invite ?? String(data.get("code") ?? "").trim();
-    if (join && !/^\d{6}$/.test(code)) {
-      return setError(
-        /^[a-z0-9]{4}-?[a-z0-9]{4}$/i.test(code)
-          ? "Это персональный код. Введите 6 цифр из лобби и выберите «Восстановить участие»."
-          : "Введите 6 цифр из лобби.",
-      );
-    }
-    if (
-      (event.nativeEvent as globalThis.SubmitEvent).submitter?.getAttribute("value") === "restore"
-    ) {
-      location.assign("/join/" + code + "#restore");
-      return;
-    }
-    if (!name) return setError("Введите имя.");
+    const entry = readEntry(event, join, invite);
+    if (!entry) return;
+    if ("error" in entry) return setError(entry.error);
+    const { code, name } = entry;
     setPending(true);
     setError("");
     try {
       const result = await (join ? joinRoom(code, name) : createRoom(name));
       onEnter(result);
     } catch (reason) {
-      if (reason instanceof RoomError && reason.reason === "JOIN_CLOSED") {
+      if (isClosed(reason)) {
         location.replace("/join/" + code);
         return;
       }
-      setError(
-        reason instanceof RoomError ? reason.message : "Нет связи с сервером. Попробуйте ещё раз.",
-      );
+      setError(message(reason));
     } finally {
       setPending(false);
     }
@@ -53,6 +71,38 @@ function useEntry(onEnter: (room: Room) => void, invite?: string) {
   return { join, setJoin, pending, error, setError, submit };
 }
 
+function PreviousRooms({ resume, pending }: { resume: (code: string) => void; pending: boolean }) {
+  const previous = lastRoom();
+  const departed = departedRoom();
+  return (
+    <>
+      {" "}
+      {previous && (
+        <button type="button" disabled={pending} onClick={() => resume(previous)}>
+          Вернуться в комнату {previous}
+        </button>
+      )}
+      {departed && (
+        <button
+          type="button"
+          disabled={pending}
+          onClick={() => location.assign("/join/" + departed + "#restore")}
+        >
+          Восстановить участие · {departed}
+        </button>
+      )}
+    </>
+  );
+}
+function submitLabel(pending: boolean, join: boolean, invite?: string) {
+  return pending
+    ? "Подключаемся…"
+    : invite
+      ? "Присоединиться"
+      : join
+        ? "Войти в комнату"
+        : "Создать комнату";
+}
 export function JoinForm({
   invite,
   onEnter,
@@ -62,25 +112,11 @@ export function JoinForm({
   resume?: (code: string) => void;
   onEnter: (room: Room) => void;
 }) {
-  const previous = lastRoom();
-  const departed = departedRoom();
   const { join, setJoin, pending, error, setError, submit } = useEntry(onEnter, invite);
+  const showCode = join && !invite;
   return (
     <form noValidate onSubmit={submit} className={styles.body}>
-      {previous && resume && (
-        <button type="button" disabled={pending} onClick={() => resume(previous)}>
-          Вернуться в комнату {previous}
-        </button>
-      )}
-      {departed && resume && (
-        <button
-          type="button"
-          disabled={pending}
-          onClick={() => location.assign("/join/" + departed + "#restore")}
-        >
-          Восстановить участие · {departed}
-        </button>
-      )}
+      {resume && <PreviousRooms resume={resume} pending={pending} />}
       {invite ? (
         <div className={styles.invite}>
           Вас пригласили в комнату<output>{invite}</output>
@@ -113,7 +149,7 @@ export function JoinForm({
           maxLength={24}
         />
       </label>
-      {join && !invite && (
+      {showCode && (
         <label className={styles.reveal}>
           Номер комнаты
           <input
@@ -129,15 +165,9 @@ export function JoinForm({
       )}
       {error && <p role="alert">{error}</p>}
       <button className={styles.action} disabled={pending}>
-        {pending
-          ? "Подключаемся…"
-          : invite
-            ? "Присоединиться"
-            : join
-              ? "Войти в комнату"
-              : "Создать комнату"}
+        {submitLabel(pending, join, invite)}
       </button>
-      {join && !invite && (
+      {showCode && (
         <button type="submit" disabled={pending} value="restore">
           Восстановить участие
         </button>

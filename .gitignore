@@ -5,3 +5,7 @@
 /frontend/dist/
 /frontend/node_modules/
 .DS_Store
+
+# Local music and Compose credentials
+/media/
+/.env
