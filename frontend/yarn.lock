@@ -5,6 +5,20 @@ __metadata:
   version: 10
   cacheKey: 10c0
 
+"@fontsource-variable/manrope@npm:^5.3.2":
+  version: 5.3.2
+  resolution: "@fontsource-variable/manrope@npm:5.3.2"
+  checksum: 10c0/7bde15e0fd088254c95c3c2a1c176b2e51493c51ace3f4814e171c04d9f355727f263e28cb6e7b11cf0b259b78ba223d7cc98b9babe105728bb55788a1259b73
+  languageName: node
+  linkType: hard
+
+"@fontsource/lobster@npm:^5.3.1":
+  version: 5.3.1
+  resolution: "@fontsource/lobster@npm:5.3.1"
+  checksum: 10c0/cd1be2b63cc185b7175fdb85a3ad5427d9ab411a1078f57935beecbd9e921ec54df8240ca3d6acdaed2aa958e4d7ba08214fc936a0a57865bc679a53ec0b0bb9
+  languageName: node
+  linkType: hard
+
 "@oxc-project/types@npm:0.163.0, @oxc-project/types@npm:=0.163.0":
   version: 0.163.0
   resolution: "@oxc-project/types@npm:0.163.0"
@@ -789,6 +803,8 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "muzloto-frontend@workspace:."
   dependencies:
+    "@fontsource-variable/manrope": "npm:^5.3.2"
+    "@fontsource/lobster": "npm:^5.3.1"
     "@types/react": "npm:19.3.4"
     "@types/react-dom": "npm:19.3.0"
     "@vitejs/plugin-react": "npm:6.4.0"
@@ -796,6 +812,7 @@ __metadata:
     oxlint: "npm:1.99.0"
     react: "npm:19.3.1"
     react-dom: "npm:19.3.1"
+    sonner: "npm:^2.0.8"
     typescript: "npm:7.1.2"
     vite: "npm:8.4.5"
   languageName: unknown
@@ -1128,6 +1145,20 @@ __metadata:
   bin:
     semver: bin/semver.js
   checksum: 10c0/bf0a4d16eb067e5391323649e46b4a268644d7f8ee88e37c7668d35e861ec145b6e7df576d898007fc0d9a2cedcbc33f71460aa3bbea18eedfa5af58c064d7fe
+  languageName: node
+  linkType: hard
+
+"sonner@npm:^2.0.8":
+  version: 2.0.8
+  resolution: "sonner@npm:2.0.8"
+  peerDependencies:
+    "@types/react": ^18.0.0 || ^19.0.0
+    react: ^18.0.0 || ^19.0.0 || ^19.0.0-rc
+    react-dom: ^18.0.0 || ^19.0.0 || ^19.0.0-rc
+  peerDependenciesMeta:
+    "@types/react":
+      optional: true
+  checksum: 10c0/cc271f78dca7e7d7ce34a724883f3292ba671b5ed3d41732430df28c38a8f6a47e8e59da5fdd0b258ac07136db0cdaf02f8cda9afb9cc9f12d81b6c319b427f7
   languageName: node
   linkType: hard
 

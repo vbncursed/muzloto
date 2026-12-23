@@ -12,8 +12,11 @@
     "format:check": "oxfmt --check"
   },
   "dependencies": {
+    "@fontsource-variable/manrope": "^5.3.2",
+    "@fontsource/lobster": "^5.3.1",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "sonner": "^2.0.8"
   },
   "devDependencies": {
     "@types/react": "19.3.4",

@@ -201,6 +201,7 @@ name = "game-service"
 version = "0.1.0"
 dependencies = [
  "game-api",
+ "getrandom",
  "tokio",
  "tonic",
 ]

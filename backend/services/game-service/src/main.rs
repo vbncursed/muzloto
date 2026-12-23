@@ -18,7 +18,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
     println!("starting game-service on {address}");
     Server::builder()
-        .add_service(GameServiceServer::new(Game))
+        .add_service(GameServiceServer::new(Game::default()))
         .serve_with_shutdown(address, shutdown_signal())
         .await?;
 

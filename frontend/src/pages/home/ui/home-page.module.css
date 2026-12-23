@@ -1,23 +1,268 @@
 .desktop {
-  box-sizing: border-box;
+  --ink: #f1f4fa;
+  --red: #ff868b;
+  --pine: #98daca;
+  --paper: #16283e;
+  isolation: isolate;
+  position: relative;
   display: grid;
-  min-height: 100dvh;
+  min-height: 100svh;
   place-items: center;
-  padding: 1.25rem;
-  background: radial-gradient(ellipse at 70% 22%, #473a73, transparent 70%);
+  padding: 36px 16px;
+  overflow: hidden;
+  color: var(--ink);
+  background: #0b1528 url("./01-sleigh-night.jpg") center / cover fixed;
 }
-
-.window {
+.desktop,
+.desktop * {
   box-sizing: border-box;
-  width: min(100%, 30rem);
-  padding: 1.5rem;
-  border: 1px solid #6f618c;
-  border-top-width: 1.75rem;
-  border-radius: 0.875rem;
-  background: #242033;
 }
-
-.window h1 {
+.snow,
+.snow::after {
+  position: absolute;
+  inset: -200px -100px;
+  pointer-events: none;
+  background-image:
+    radial-gradient(circle, #fff9 1.5px, transparent 2px),
+    radial-gradient(circle at 20% 18%, #fff8 1px, transparent 2px);
+  background-size:
+    150px 200px,
+    117px 100px;
+  animation: drift 10s linear infinite;
+}
+.snow::after {
+  content: "";
+  filter: blur(1px);
+  background-size: 230px 200px;
+  animation-duration: 5s;
+}
+.ticket {
+  width: min(100%, 414px);
+  position: relative;
+  background: var(--paper);
+  border-radius: 20px;
+  overflow: hidden;
+  box-shadow: 0 24px 80px #020b1a77;
+  animation: unfold 0.8s cubic-bezier(0.18, 0.84, 0.24, 1.14) both;
+}
+.ticket::before,
+.ticket::after {
+  content: "";
+  display: block;
+  height: 10px;
+  background: repeating-linear-gradient(
+    120deg,
+    #b94958 0 14px,
+    transparent 14px 22px,
+    #377c72 22px 36px,
+    transparent 36px 44px
+  );
+}
+.ticket header {
+  padding: 30px 0 22px;
+  text-align: center;
+  border-bottom: 2px dashed #354960;
+}
+.edition {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.19em;
+  color: var(--pine);
+}
+.edition::before,
+.edition::after {
+  content: "✦";
+  font-size: 19px;
+  color: #efc581;
+  animation: glow 2s ease-in-out infinite alternate;
+}
+.ticket h1 {
+  color: var(--red);
+  font:
+    400 clamp(54px, 16vw, 78px)/1.1 "Lobster",
+    Georgia,
+    serif;
+  margin: 2px 0 6px;
+  transform: rotate(-4deg);
+  text-shadow: 0 3px #702e41;
+}
+.body {
+  display: grid;
+  gap: 22px;
+  padding: 26px clamp(18px, 6vw, 32px) 32px;
+  animation: rise 0.52s both;
+}
+.ticket button,
+.ticket input {
+  font: inherit;
+  min-height: 46px;
+  border: 0;
+  border-radius: 12px;
+}
+.ticket button {
+  cursor: pointer;
+  background: transparent;
+  color: var(--pine);
+  font-weight: 700;
+  transition:
+    transform 0.2s,
+    background 0.25s,
+    box-shadow 0.25s;
+}
+.ticket button:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+.ticket button:active {
+  transform: scale(0.96);
+}
+.ticket button:focus-visible {
+  outline: 2px solid #88acb7;
+  outline-offset: 2px;
+}
+.switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: #0e1c2f;
+  border-radius: 15px;
+  padding: 4px;
+  font-size: clamp(13px, 3.6vw, 15px);
+}
+.switch [aria-pressed="true"] {
+  background: #236357;
+  color: white;
+  box-shadow: 0 2px 6px #14372933;
+}
+.ticket label,
+.invite {
+  font-weight: 700;
+  font-size: 15px;
+}
+.ticket input {
+  width: 100%;
+  display: block;
+  margin-top: 8px;
+  padding: 14px;
+  background: #0e1c2f;
+  color: var(--ink);
+  border: 1px solid #384b61;
+  font-size: 17px;
+  font-weight: 400;
+  transition: border-color 0.18s;
+}
+.ticket input::placeholder {
+  color: #97a8bc;
+}
+.ticket input:focus {
+  outline: 1px solid transparent;
+  border-color: #779ca6;
+}
+.ticket .action {
+  min-height: 56px;
+  background: #b63246;
+  box-shadow: 0 4px #782339;
+  color: white;
+  font-size: 18px;
+}
+.action::after {
+  content: "→";
+  display: inline-block;
+  margin-left: 12px;
+  transition: transform 0.25s;
+}
+.action:hover::after {
+  transform: translateX(6px);
+}
+.ticket p {
   margin: 0;
-  font-size: clamp(2rem, 8vw, 3rem);
+  color: #ff9da1;
+}
+.invite {
+  text-align: center;
+}
+.invite output {
+  display: block;
+  font-size: clamp(36px, 10vw, 48px);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.1em;
+  color: var(--red);
+  user-select: all;
+}
+.invite span {
+  display: inline-block;
+  animation: unfold 0.5s both;
+}
+.ticket ul {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 0;
+}
+.ticket li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  border-top: 1px solid #354960;
+}
+.ticket li span {
+  overflow-wrap: anywhere;
+}
+.ticket small {
+  margin-left: auto;
+  color: var(--pine);
+}
+.reveal {
+  animation: rise 0.4s both;
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+@keyframes unfold {
+  from {
+    opacity: 0;
+    transform: perspective(700px) rotateX(-35deg) rotate(-6deg) translateY(36px) scale(0.9);
+  }
+}
+@keyframes drift {
+  to {
+    transform: translateY(200px);
+  }
+}
+@keyframes glow {
+  to {
+    transform: scale(0.7) rotate(45deg);
+    opacity: 0.55;
+  }
+}
+@media (max-width: 700px) {
+  .desktop {
+    background: #101f36;
+    align-items: start;
+    padding-top: min(46vw, 27svh);
+  }
+  .desktop::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto;
+    height: 56.25vw;
+    background:
+      linear-gradient(transparent 65%, #101f36),
+      url("./01-sleigh-night.jpg") center/cover;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .desktop *,
+  .desktop *::before,
+  .desktop *::after {
+    animation: none !important;
+    transition: none !important;
+  }
 }

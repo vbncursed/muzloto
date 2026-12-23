@@ -5,6 +5,15 @@ package muzloto.game.v1;
 import "google/api/annotations.proto";
 
 service GameService {
+  rpc CreateRoom(CreateRoomRequest) returns (Room) {
+    option (google.api.http) = {post: "/api/v1/rooms" body: "*"};
+  }
+  rpc JoinRoom(JoinRoomRequest) returns (Room) {
+    option (google.api.http) = {post: "/api/v1/rooms/{code}/join" body: "*"};
+  }
+  rpc GetRoom(GetRoomRequest) returns (Room) {
+    option (google.api.http) = {get: "/api/v1/rooms/{code}"};
+  }
   rpc GetHealth(HealthRequest) returns (HealthResponse) {
     option (google.api.http) = {get: "/api/v1/game/health"};
   }
@@ -14,4 +23,24 @@ message HealthRequest {}
 
 message HealthResponse {
   bool ready = 1;
+}
+
+message CreateRoomRequest {
+  string name = 1;
+  string request_id = 2;
+}
+
+message JoinRoomRequest {
+  string code = 1;
+  string name = 2;
+  string request_id = 3;
+}
+
+message GetRoomRequest {
+  string code = 1;
+}
+
+message Room {
+  string code = 1;
+  repeated string players = 2;
 }

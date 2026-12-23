@@ -26,6 +26,7 @@ static_resources:
                     typed_config:
                       "@type": type.googleapis.com/envoy.extensions.filters.http.grpc_json_transcoder.v3.GrpcJsonTranscoder
                       proto_descriptor: /etc/envoy/proto.pb
+                      convert_grpc_status: true
                       services: [muzloto.game.v1.GameService]
                   - name: envoy.filters.http.router
                     typed_config:
