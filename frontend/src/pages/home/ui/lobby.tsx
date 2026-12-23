@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
 import { getRoom, RoomError, type Room } from "@/entities/room";
+import { notify } from "@/shared/ui/notifications";
 import styles from "./home-page.module.css";
 
 interface Props {
@@ -47,9 +47,9 @@ export function Lobby({ code, initial, home }: Props) {
   async function copyCode() {
     try {
       await navigator.clipboard.writeText(code);
-      toast.success("Код скопирован", { id: "room-code" });
+      notify("success", "Код скопирован");
     } catch {
-      toast.error("Выделите код и скопируйте вручную", { id: "room-code", duration: 4500 });
+      notify("error", "Выделите код и скопируйте вручную");
     }
   }
   return (

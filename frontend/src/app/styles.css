@@ -9,7 +9,44 @@ body {
 
 body [data-sonner-toaster][data-sonner-theme="dark"] {
   font-family: inherit;
-  --normal-bg: #1c344b;
-  --normal-border: #39556a;
+  --normal-bg: #133833;
+  --normal-border: #397068;
   --normal-text: #f1f4fa;
+}
+
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"] {
+  --accent: #98daca;
+  border-radius: 14px;
+  padding: 14px 52px 14px 22px;
+  gap: 10px;
+  background:
+    repeating-linear-gradient(145deg, #ba4656 0 6px, #ffedc9 6px 12px, #377c72 12px 18px) left / 6px
+      100% no-repeat,
+    var(--normal-bg);
+  box-shadow: 0 8px 24px #020b1a55;
+}
+
+[data-sonner-toaster] [data-sonner-toast][data-type="error"] {
+  --normal-bg: #462330;
+  --normal-border: #904456;
+  --accent: #ff9da1;
+}
+
+[data-sonner-toaster] [data-sonner-toast] [data-icon] {
+  color: var(--accent);
+}
+
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-title] {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+[data-sonner-toast] [data-content]::after {
+  content: "❄︎" / "";
+  position: absolute;
+  right: 18px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 22px;
+  color: #efc581;
 }
