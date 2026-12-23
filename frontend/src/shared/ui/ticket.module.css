@@ -208,7 +208,7 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 12px 0;
+  min-height: 47px;
   border-top: 1px solid #354960;
 }
 .ticket li span {
@@ -269,10 +269,27 @@
   }
 }
 .ticket .manage {
+  display: grid;
+  place-items: center;
   margin-left: auto;
-  min-width: 46px;
-  background: #203952;
-  letter-spacing: 2px;
+  flex: 0 0 46px;
+  padding: 0;
+  color: #9aafc4;
+  transition:
+    color 0.15s,
+    background-color 0.15s,
+    transform 0.15s;
+}
+.ticket .manage:active,
+.ticket .manage:focus-visible {
+  color: var(--pine);
+  background-color: #98daca12;
+}
+@media (hover: hover) and (pointer: fine) {
+  .ticket .manage:hover {
+    color: var(--pine);
+    background-color: #98daca12;
+  }
 }
 .tools {
   display: flex;
