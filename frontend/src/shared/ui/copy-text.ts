@@ -7,7 +7,8 @@ export async function copyText(text: string) {
   input.value = text;
   input.style.cssText = "position:fixed;top:0;opacity:0;pointer-events:none";
   const previous = document.activeElement;
-  document.body.append(input);
+  const container = previous?.closest("dialog") ?? document.body;
+  container.append(input);
   try {
     input.select();
     if (!document.execCommand("copy")) throw new Error("Copy failed");

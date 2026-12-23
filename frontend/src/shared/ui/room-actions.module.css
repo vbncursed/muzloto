@@ -1,0 +1,95 @@
+.menu {
+  position: relative;
+}
+.menu summary {
+  display: grid;
+  place-items: center;
+  list-style: none;
+  border-radius: 12px;
+  width: 46px;
+  height: 46px;
+  color: #b5cddb;
+  background: #203952;
+  cursor: pointer;
+}
+.menu summary::-webkit-details-marker {
+  display: none;
+}
+.menu summary:focus-visible {
+  outline: 2px solid #88acb7;
+  outline-offset: 2px;
+}
+.menu[open] summary {
+  color: var(--pine);
+  background: #29445b;
+}
+.panel {
+  position: absolute;
+  z-index: 3;
+  top: calc(100% + 6px);
+  right: 0;
+  width: 210px;
+  padding: 5px;
+  border-radius: 16px;
+  border: 1px solid #395169;
+  box-shadow: 0 12px 32px #020b1a66;
+  background: #102036;
+  animation: open 0.15s ease-out;
+  transform-origin: top right;
+}
+.panel button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 0 14px;
+  color: var(--ink);
+  font-size: 14px;
+}
+.panel button:focus-visible,
+.panel button:active {
+  background: #203952;
+}
+.panel button.secondary {
+  color: #ff9da1;
+  border-top: 1px solid #30445b;
+  border-radius: 0 0 12px 12px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .panel button:hover {
+    background: #203952;
+  }
+}
+@keyframes open {
+  from {
+    opacity: 0;
+    transform: scale(0.97) translateY(-4px);
+  }
+}
+dialog button.danger {
+  background: #a32e42;
+  color: white;
+}
+.secret {
+  display: grid;
+  background: #0e1c2f;
+  padding: 14px 8px 0;
+  border-radius: 14px;
+}
+.secret code {
+  font:
+    800 22px/1.3 "Manrope Variable",
+    sans-serif;
+  letter-spacing: 0.1em;
+  color: var(--red);
+}
+.hint {
+  color: #c6d7e8;
+  font-size: 15px;
+  line-height: 1.55;
+}
+.closed {
+  color: #efc581;
+  display: block;
+  margin-top: 8px;
+  font-size: 14px;
+}

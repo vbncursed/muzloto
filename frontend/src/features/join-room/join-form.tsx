@@ -14,11 +14,15 @@ function useEntry(onEnter: (room: Room) => void, invite?: string) {
     if (!name) return setError("Введите имя.");
     setPending(true);
     setError("");
+    const code = invite ?? String(data.get("code") ?? "");
     try {
-      const code = invite ?? String(data.get("code") ?? "");
       const result = await (join ? joinRoom(code, name) : createRoom(name));
       onEnter(result);
     } catch (reason) {
+      if (reason instanceof RoomError && reason.reason === "JOIN_CLOSED") {
+        location.replace("/join/" + code);
+        return;
+      }
       setError(
         reason instanceof RoomError ? reason.message : "Нет связи с сервером. Попробуйте ещё раз.",
       );

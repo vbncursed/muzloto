@@ -81,6 +81,7 @@ async fn join(
             code: room.code.clone(),
             name: name.into(),
             request_id: session.to_string(),
+            ..Default::default()
         },
         browser,
         session,
@@ -191,3 +192,8 @@ async fn moderation_rejoin() {
         .into_inner();
     join(&game, &other, 2, 6, "Саша").await.unwrap();
 }
+mod access;
+mod end;
+mod handoff;
+mod leave;
+mod returns;
