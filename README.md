@@ -2,7 +2,7 @@
 
 Muzloto is a music bingo game with a desktop-style interface designed for phones. Players listen to music and mark the songs they recognize on their cards.
 
-The project currently includes a home screen and a gRPC service with a readiness check.
+Hosts can create rooms, remove players and block a browser for the life of a room. Everyone in the lobby can share a six-digit code or a QR invitation.
 
 ## Project structure
 
@@ -34,6 +34,24 @@ curl --fail http://127.0.0.1:5173/api/v1/game/health
 
 The expected response is `{"ready":true}`. If port 5173 is busy, run `MUZLOTO_FRONTEND_PORT=5174 docker compose up --build --wait` and use port 5174 instead. Run `docker compose down` to stop the services.
 
+## Invite players over Wi-Fi
+
+By default, only the local computer can reach the frontend. On a trusted network, replace the example IP with your computer’s LAN address and run the following command.
+
+```sh
+MUZLOTO_FRONTEND_HOST=192.168.1.10 docker compose up --build --wait
+```
+
+Open `http://192.168.1.10:5173` on the host device **before creating the room**. Select **QR-код**. A player on the same network can scan the code, enter a name and join. The QR contains only the site address and `/join/{code}`. A phone cannot use the host computer’s localhost address.
+
+Only the frontend is published. Use HTTP only for trusted local testing. For production, serve the contents of `frontend/dist` over HTTPS, route `/join/{code}` to `index.html` and proxy `/api/` to Envoy with the Authorization and X-Browser-Id headers intact. Keep the Vite development server private.
+
+## Sessions and moderation
+
+The host can return from the home screen using the same browser profile and site address. Each room allows one active membership per browser identifier. Removing a player allows an immediate fresh join. Blocking prevents rejoining even with a new name. The host cannot undo a block. A different browser profile or cleared site data bypasses this anonymous restriction. Clearing site data also loses host access. Rooms and blocks live in one game-service process and disappear when it restarts.
+
+Create and join requests use a unique `requestId`, a random 16-byte `X-Browser-Id` and an independent 32-byte session secret sent as `Authorization: Bearer <secret>`. Encode both random values in lowercase hexadecimal. Reuse the same values only when retrying the same attempt. Keep the browser identifier stable across attempts. Reading a room and moderating players require an active room token. The host can POST `{"action":"REMOVE"}` or `{"action":"BLOCK"}` to `/api/v1/rooms/{code}/players/{player_id}/moderate`. Deploy the service, gateway descriptor and frontend together.
+
 ## Development checks
 
 The backend requires Rust installed through `rustup` and the Protobuf compiler `protoc` on your `PATH`. The project pins the Rust version in `backend/rust-toolchain.toml`.
@@ -41,6 +59,7 @@ The backend requires Rust installed through `rustup` and the Protobuf compiler `
 ```sh
 cd backend
 cargo check --workspace --locked
+cargo test --locked -p game-service
 cargo fmt --all --check
 ```
 

@@ -1,3 +1,4 @@
+import { copyText } from "@/shared/ui/copy-text";
 import { useEffect, useState, useRef } from "react";
 import { getRoom, RoomError, type Room } from "@/entities/room";
 import { notify } from "@/shared/ui/notifications";
@@ -60,7 +61,7 @@ export function Lobby({ code, initial, home }: Props) {
   const player = room?.members.find((member) => member.id === selected);
   async function copyCode() {
     try {
-      await navigator.clipboard.writeText(code);
+      await copyText(code);
       notify("success", "Код скопирован");
     } catch {
       notify("error", "Не удалось скопировать код. Попробуйте ещё раз.");
