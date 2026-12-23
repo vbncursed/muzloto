@@ -11,7 +11,7 @@ export function randomHex(bytes: number) {
 
 export function browserId() {
   const id = localStorage.getItem(browserKey) ?? randomHex(16);
-  localStorage.setItem(browserKey, id);
+  if (!localStorage.getItem(browserKey)) localStorage.setItem(browserKey, id);
   return id;
 }
 

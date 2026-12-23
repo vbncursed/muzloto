@@ -11,6 +11,7 @@ export function Ticket({ children }: { children: ReactNode }) {
           <h1>Музлото</h1>
         </header>
         {children}
+        <div id="room-dialogs" />
       </section>
     </main>
   );

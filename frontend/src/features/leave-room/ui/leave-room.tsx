@@ -11,7 +11,15 @@ import { Dialog } from "@/shared/ui/dialog";
 import { copyText } from "@/shared/ui/copy-text";
 import styles from "@/shared/ui/room-actions.module.css";
 
-export function LeaveRoom({ session, home }: { session: Session; home: () => void }) {
+export function LeaveRoom({
+  session,
+  home,
+  dismiss,
+}: {
+  dismiss: () => void;
+  session: Session;
+  home: () => void;
+}) {
   const [draft, setDraft] = useState<Draft>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -25,6 +33,7 @@ export function LeaveRoom({ session, home }: { session: Session; home: () => voi
     setId(requestId);
     try {
       setDraft(await prepareLeave(session, requestId));
+      dismiss();
     } catch (e) {
       setError(message(e));
     } finally {

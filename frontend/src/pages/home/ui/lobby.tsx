@@ -1,4 +1,4 @@
-import { copyText } from "@/shared/ui/copy-text";
+import { ReviewReturns } from "@/features/review-returns";
 import { useEffect, useState, useRef } from "react";
 import { loadSession, watchSession, getRoom, RoomError, type Room } from "@/entities/room";
 import { Dialog } from "@/shared/ui/dialog";
@@ -92,12 +92,30 @@ export function Lobby({ code, initial, home }: Props) {
   const { room, error, update, session, ended } = useRoom(code, initial, home);
   const [selected, select] = useState("");
   const player = room?.members.find((member) => member.id === selected);
-  async function copyCode() {
-    try {
-      await copyText(code);
-      notify("success", "Код скопирован");
-    } catch {
-      notify("error", "Не удалось скопировать код. Попробуйте ещё раз.");
+  const menu = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    function outside(e: Event) {
+      if (menu.current && !menu.current.contains(e.target as Node)) menu.current.open = false;
+    }
+    function escape(e: KeyboardEvent) {
+      if (e.key === "Escape" && menu.current?.open) {
+        menu.current.open = false;
+        menu.current.querySelector("summary")?.focus();
+      }
+    }
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("focusin", outside);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("focusin", outside);
+      document.removeEventListener("keydown", escape);
+    };
+  }, []);
+  function dismiss() {
+    if (menu.current?.open) {
+      menu.current.open = false;
+      menu.current.querySelector("summary")?.focus();
     }
   }
   if (ended)
@@ -124,10 +142,43 @@ export function Lobby({ code, initial, home }: Props) {
             </output>
             {room.access === "CLOSED" && <strong className={actions.closed}>Вход закрыт</strong>}
             <div className={styles.tools}>
-              <button onClick={copyCode}>Скопировать код</button>
               <InvitePlayer code={code} />
+              {session && (
+                <details ref={menu} className={actions.menu}>
+                  <summary aria-label="Меню комнаты">
+                    <svg
+                      width="20"
+                      height="20"
+                      aria-hidden="true"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.8"
+                      strokeLinecap="round"
+                    >
+                      <path d="M2 5h16M2 10h16M2 15h16" />
+                    </svg>
+                  </summary>
+                  <div className={actions.panel}>
+                    <button onClick={home}>На главную</button>
+                    {room.hostId === room.selfId ? (
+                      <ManageRoom
+                        room={room}
+                        session={session}
+                        update={update}
+                        home={home}
+                        dismiss={dismiss}
+                      />
+                    ) : (
+                      <LeaveRoom session={session} home={home} dismiss={dismiss} />
+                    )}
+                  </div>
+                </details>
+              )}
             </div>
           </div>
+          {session && room.hostId === room.selfId && !!room.pendingReturns?.length && (
+            <ReviewReturns requests={room.pendingReturns} session={session} update={update} />
+          )}
           <div aria-live="polite">
             <strong>Игроки · {room.members.length}</strong>
             <ul>
@@ -171,16 +222,7 @@ export function Lobby({ code, initial, home }: Props) {
           onClose={() => select("")}
         />
       )}
-      <div className={actions.actions}>
-        <button onClick={home}>На главную</button>
-        {room &&
-          session &&
-          (room.hostId === room.selfId ? (
-            <ManageRoom room={room} session={session} update={update} home={home} />
-          ) : (
-            <LeaveRoom session={session} home={home} />
-          ))}
-      </div>
+      {!room && <button onClick={home}>На главную</button>}
     </div>
   );
 }

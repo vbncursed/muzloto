@@ -10,3 +10,7 @@
   line-height: 1.55;
   font-size: 15px;
 }
+dialog button.copy {
+  background: #236357;
+  color: white;
+}

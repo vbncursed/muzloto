@@ -11,13 +11,14 @@ import { Dialog } from "@/shared/ui/dialog";
 import styles from "@/shared/ui/room-actions.module.css";
 
 interface Props {
+  dismiss: () => void;
   room: Room;
   session: Session;
   update: (room: Room) => void;
   home: () => void;
 }
 
-export function ManageRoom({ room, session, update, home }: Props) {
+export function ManageRoom({ room, session, update, home, dismiss }: Props) {
   const [endId, setEndId] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -27,6 +28,7 @@ export function ManageRoom({ room, session, update, home }: Props) {
     setError("");
     try {
       update(await setRoomAccess(session, closed ? "OPEN" : "CLOSED", commandId()));
+      dismiss();
     } catch (e) {
       setError(message(e));
     } finally {
@@ -50,7 +52,7 @@ export function ManageRoom({ room, session, update, home }: Props) {
   }
   return (
     <>
-      <button className={styles.toggle} disabled={busy} onClick={change}>
+      <button disabled={busy} onClick={change}>
         {closed ? "Открыть вход" : "Закрыть вход"}
       </button>
       <button
@@ -58,6 +60,7 @@ export function ManageRoom({ room, session, update, home }: Props) {
         disabled={busy}
         onClick={() => {
           setError("");
+          dismiss();
           setEndId(commandId());
         }}
       >

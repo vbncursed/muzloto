@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { useEffect, useRef, type ReactNode } from "react";
 import styles from "./dialog.module.css";
 
@@ -18,7 +19,7 @@ export function Dialog({
     dialog.showModal();
     return () => dialog.close();
   }, []);
-  return (
+  return createPortal(
     <dialog
       ref={ref}
       className={styles.dialog}
@@ -30,6 +31,7 @@ export function Dialog({
     >
       <h2>{title}</h2>
       {children}
-    </dialog>
+    </dialog>,
+    document.getElementById("room-dialogs")!,
   );
 }

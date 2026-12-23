@@ -1,25 +1,69 @@
-.actions {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: center;
-  border-top: 1px dashed #415873;
-  padding-top: 10px;
-  font-size: clamp(13px, 3.8vw, 15px);
+.menu {
+  position: relative;
 }
-.actions button.secondary {
-  grid-column: 1/-1;
-  color: #ff9da1;
+.menu summary {
+  display: grid;
+  place-items: center;
+  list-style: none;
+  border-radius: 12px;
+  width: 46px;
+  height: 46px;
+  color: #b5cddb;
+  background: #203952;
+  cursor: pointer;
+}
+.menu summary::-webkit-details-marker {
+  display: none;
+}
+.menu summary:focus-visible {
+  outline: 2px solid #88acb7;
+  outline-offset: 2px;
+}
+.menu[open] summary {
+  color: var(--pine);
+  background: #29445b;
+}
+.panel {
+  position: absolute;
+  z-index: 3;
+  top: calc(100% + 6px);
+  right: 0;
+  width: 210px;
+  padding: 5px;
+  border-radius: 16px;
+  border: 1px solid #395169;
+  box-shadow: 0 12px 32px #020b1a66;
+  background: #102036;
+  animation: open 0.15s ease-out;
+  transform-origin: top right;
+}
+.panel button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 0 14px;
+  color: var(--ink);
   font-size: 14px;
 }
-.actions button.toggle {
+.panel button:focus-visible,
+.panel button:active {
   background: #203952;
 }
-.actions > button:only-child,
-.actions > button:first-child:nth-last-child(2) {
-  grid-column: 1/-1;
+.panel button.secondary {
+  color: #ff9da1;
+  border-top: 1px solid #30445b;
+  border-radius: 0 0 12px 12px;
 }
-.actions p {
-  grid-column: 1/-1;
+@media (hover: hover) and (pointer: fine) {
+  .panel button:hover {
+    background: #203952;
+  }
+}
+@keyframes open {
+  from {
+    opacity: 0;
+    transform: scale(0.97) translateY(-4px);
+  }
 }
 dialog button.danger {
   background: #a32e42;

@@ -36,3 +36,7 @@ export async function endRoom(session: Session, requestId: string) {
   await request<{ status: string }>("/" + session.code + "/end", session.token, { requestId });
   forgetSession(session.code, session.token, true);
 }
+
+export function roomAccess(code: string) {
+  return request<{ access: Access }>("/" + code + "/access");
+}
