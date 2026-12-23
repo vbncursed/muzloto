@@ -14,6 +14,12 @@ service GameService {
   rpc GetRoom(GetRoomRequest) returns (Room) {
     option (google.api.http) = {get: "/api/v1/rooms/{code}"};
   }
+  rpc ModeratePlayer(ModeratePlayerRequest) returns (Room) {
+    option (google.api.http) = {
+      post: "/api/v1/rooms/{code}/players/{player_id}/moderate"
+      body: "*"
+    };
+  }
   rpc GetHealth(HealthRequest) returns (HealthResponse) {
     option (google.api.http) = {get: "/api/v1/game/health"};
   }
@@ -51,4 +57,16 @@ message Room {
   repeated Player members = 3;
   string host_id = 4;
   string self_id = 5;
+}
+
+enum Action {
+  ACTION_UNSPECIFIED = 0;
+  REMOVE = 1;
+  BLOCK = 2;
+}
+
+message ModeratePlayerRequest {
+  string code = 1;
+  string player_id = 2;
+  Action action = 3;
 }

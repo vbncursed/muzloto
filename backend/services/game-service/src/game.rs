@@ -4,8 +4,8 @@ use std::collections::{HashMap, hash_map::Entry};
 use std::sync::{Mutex, MutexGuard};
 
 use game_api::v1::{
-    CreateRoomRequest, GetRoomRequest, HealthRequest, HealthResponse, JoinRoomRequest, Room,
-    game_service_server::GameService,
+    CreateRoomRequest, GetRoomRequest, HealthRequest, HealthResponse, JoinRoomRequest,
+    ModeratePlayerRequest, Room, game_service_server::GameService,
 };
 use tonic::{Request, Response, Status};
 
@@ -42,6 +42,9 @@ impl Store {
         let name = player_name(name)?;
         if request_id.len() > 64 || request_id.is_empty() {
             return Err(Status::invalid_argument("Invalid request ID"));
+        }
+        if let Some(code) = target {
+            self.room(code)?.allow(browser)?;
         }
         if let Some(previous) = self.attempts.get(token) {
             if previous.browser != browser
@@ -168,6 +171,18 @@ impl GameService for Game {
         self.store()?
             .room(&request.get_ref().code)?
             .view(token)
+            .map(Response::new)
+    }
+
+    async fn moderate_player(
+        &self,
+        request: Request<ModeratePlayerRequest>,
+    ) -> Result<Response<Room>, Status> {
+        let input = request.get_ref();
+        let token = session(&request)?;
+        self.store()?
+            .room(&input.code)?
+            .moderate(token, &input.player_id, input.action())
             .map(Response::new)
     }
 

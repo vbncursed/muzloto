@@ -1,4 +1,5 @@
-use game_api::v1::{Player, Room};
+use game_api::v1::{Action, Player, Room};
+use std::collections::{HashMap, HashSet};
 use tonic::Status;
 
 pub(super) struct Member {
@@ -24,6 +25,8 @@ pub(super) struct RoomState {
     code: String,
     host_id: String,
     members: Vec<Member>,
+    blocked: HashSet<String>,
+    revoked: HashMap<String, Action>,
 }
 
 impl RoomState {
@@ -32,7 +35,36 @@ impl RoomState {
             code,
             host_id: host.player.id.clone(),
             members: vec![host],
+            blocked: HashSet::new(),
+            revoked: HashMap::new(),
         }
+    }
+
+    pub fn allow(&self, browser: &str) -> Result<(), Status> {
+        if self.blocked.contains(browser) {
+            return Err(Status::permission_denied("BLOCKED"));
+        }
+        Ok(())
+    }
+
+    pub fn moderate(&mut self, token: &str, target: &str, action: Action) -> Result<Room, Status> {
+        if self.authenticate(token)?.player.id != self.host_id || target == self.host_id {
+            return Err(Status::permission_denied("Host only"));
+        }
+        if action == Action::Unspecified {
+            return Err(Status::invalid_argument("Invalid action"));
+        }
+        let index = self
+            .members
+            .iter()
+            .position(|m| m.player.id == target)
+            .ok_or_else(|| Status::not_found("Player not found"))?;
+        let removed = self.members.remove(index);
+        if action == Action::Block {
+            self.blocked.insert(removed.browser);
+        }
+        self.revoked.insert(removed.token, action);
+        self.view(token)
     }
 
     pub fn join(&mut self, member: Member) -> Result<(), Status> {
@@ -52,6 +84,11 @@ impl RoomState {
     }
 
     fn authenticate(&self, token: &str) -> Result<&Member, Status> {
+        match self.revoked.get(token) {
+            Some(Action::Block) => return Err(Status::permission_denied("BLOCKED")),
+            Some(_) => return Err(Status::unauthenticated("REMOVED")),
+            None => {}
+        }
         self.members
             .iter()
             .find(|m| m.token == token)
