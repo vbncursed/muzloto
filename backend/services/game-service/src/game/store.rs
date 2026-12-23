@@ -26,6 +26,10 @@ struct Attempt {
 }
 
 impl Store {
+    pub fn is_ended(&self, code: &str) -> bool {
+        self.ended.contains_key(code)
+    }
+
     pub fn end(&mut self, code: &str, token: &str, id: &str) -> Result<(), Status> {
         let key: [u8; 32] = Sha256::digest(token).into();
         if let Some((old, command)) = self.ended.get(code)

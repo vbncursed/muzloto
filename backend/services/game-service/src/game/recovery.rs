@@ -1,6 +1,7 @@
 use super::room::Member;
 use game_api::v1::{
-    Access, Decision, LeaveDraft, PendingReturn, RequestReturnRequest, ReturnState, ReturnStatus,
+    Access, Decision, LeaveDraft, PendingReturn, Player, RequestReturnRequest, ReturnState,
+    ReturnStatus,
 };
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
@@ -37,9 +38,15 @@ struct Exit {
 }
 
 impl Recovery {
-    pub fn prepare(&mut self, browser: &str, id: &str) -> Result<LeaveDraft, Status> {
+    pub fn prepare(
+        &mut self,
+        browser: &str,
+        id: &str,
+        successor: Option<Player>,
+    ) -> Result<LeaveDraft, Status> {
         if let Some((previous, draft)) = self.drafts.get(browser)
             && previous == id
+            && draft.successor == successor
         {
             return Ok(draft.clone());
         }
@@ -52,16 +59,23 @@ impl Recovery {
         let draft = LeaveDraft {
             leave_id: super::random_id()?,
             recovery_code: code,
+            successor,
+            ended: false,
         };
         self.drafts
             .insert(browser.into(), (id.into(), draft.clone()));
         Ok(draft)
     }
-    pub fn confirm(&mut self, member: &Member, id: &str) -> Result<(), Status> {
+    pub fn confirm(
+        &mut self,
+        member: &Member,
+        id: &str,
+        successor: Option<&Player>,
+    ) -> Result<(), Status> {
         let (_, draft) = self
             .drafts
             .get(&member.browser)
-            .filter(|(_, d)| d.leave_id == id)
+            .filter(|(_, d)| d.leave_id == id && d.successor.as_ref() == successor)
             .ok_or_else(|| Status::failed_precondition("STALE_LEAVE"))?;
         self.exits.insert(
             member.browser.clone(),

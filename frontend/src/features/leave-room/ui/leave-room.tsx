@@ -3,6 +3,7 @@ import {
   commandId,
   leaveRoom,
   prepareLeave,
+  hostHome,
   message,
   type Session,
   type Draft,
@@ -13,10 +14,12 @@ import styles from "@/shared/ui/room-actions.module.css";
 
 export function LeaveRoom({
   session,
+  host = false,
   home,
   dismiss,
 }: {
   dismiss: () => void;
+  host?: boolean;
   session: Session;
   home: () => void;
 }) {
@@ -32,7 +35,9 @@ export function LeaveRoom({
     const requestId = commandId();
     setId(requestId);
     try {
-      setDraft(await prepareLeave(session, requestId));
+      const result = await (host ? hostHome : prepareLeave)(session, requestId);
+      if (!result) return home();
+      setDraft(result);
       dismiss();
     } catch (e) {
       setError(message(e));
@@ -66,13 +71,18 @@ export function LeaveRoom({
   }
   return (
     <>
-      <button className={styles.secondary} disabled={busy} onClick={open}>
-        Выйти из комнаты
+      <button className={host ? undefined : styles.secondary} disabled={busy} onClick={open}>
+        {host ? "На главную" : "Выйти из комнаты"}
       </button>
       {!draft && error && <p role="alert">{error}</p>}
       {draft && (
         <Dialog title="Выйти из комнаты?" busy={busy} onClose={cancel}>
           <div className={styles.hint}>
+            {draft.successor && (
+              <p>
+                Новым ведущим станет <strong>{draft.successor.name}</strong>.
+              </p>
+            )}
             Сохраните персональный код для возврата с другого устройства. Если вход закрыт,
             понадобится разрешение ведущего.
           </div>

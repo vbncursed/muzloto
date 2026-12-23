@@ -1,6 +1,6 @@
 use super::*;
 use game_api::v1::EndRoomRequest;
-async fn end(g: &Game, h: &Room, t: u64) -> Result<(), Status> {
+pub(super) async fn end(g: &Game, h: &Room, t: u64) -> Result<(), Status> {
     g.end_room(request(
         EndRoomRequest {
             code: h.code.clone(),

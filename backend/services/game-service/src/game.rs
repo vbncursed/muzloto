@@ -197,6 +197,28 @@ impl GameService for Game {
         room.recovery.decide(&input.id, input.decision())?;
         room.view(token).map(Response::new)
     }
+    async fn host_home(
+        &self,
+        request: Request<PrepareLeaveRequest>,
+    ) -> Result<Response<LeaveDraft>, Status> {
+        let input = request.get_ref();
+        validate_id(&input.request_id)?;
+        let token = session(&request)?;
+        let mut store = self.store()?;
+        if !store.is_ended(&input.code)
+            && let Some(draft) = store
+                .room(&input.code)?
+                .host_home(token, &input.request_id)?
+        {
+            return Ok(Response::new(draft));
+        }
+        store.end(&input.code, token, &input.request_id)?;
+        Ok(Response::new(LeaveDraft {
+            ended: true,
+            ..Default::default()
+        }))
+    }
+
     async fn end_room(
         &self,
         request: Request<EndRoomRequest>,

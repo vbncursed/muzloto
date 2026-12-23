@@ -41,6 +41,9 @@ service GameService {
   rpc DecideReturn(DecideReturnRequest) returns (Room) {
     option (google.api.http) = {post: "/api/v1/rooms/{code}/returns/{id}/decision" body: "*"};
   }
+  rpc HostHome(PrepareLeaveRequest) returns (LeaveDraft) {
+    option (google.api.http) = {post: "/api/v1/rooms/{code}/host/home" body: "*"};
+  }
   rpc EndRoom(EndRoomRequest) returns (CommandResult) {
     option (google.api.http) = {post: "/api/v1/rooms/{code}/end" body: "*"};
   }
@@ -123,6 +126,8 @@ message PrepareLeaveRequest {
 message LeaveDraft {
   string leave_id = 1;
   string recovery_code = 2;
+  Player successor = 3;
+  bool ended = 4;
 }
 
 message LeaveRoomRequest {

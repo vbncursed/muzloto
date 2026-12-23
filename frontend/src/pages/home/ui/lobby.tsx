@@ -20,6 +20,7 @@ function useRoom(code: string, initial: Room | undefined, home: () => void) {
   const [session] = useState(() => loadSession(code));
   const [ended, setEnded] = useState(false);
   const revision = useRef(0);
+  const previousHost = useRef(initial?.hostId);
   const refreshNow = useRef(() => {});
   const [room, setRoom] = useState(initial);
   const [error, setError] = useState("");
@@ -45,6 +46,14 @@ function useRoom(code: string, initial: Room | undefined, home: () => void) {
       try {
         const result = await getRoom(code, session);
         if (active && version === revision.current) {
+          if (
+            previousHost.current &&
+            previousHost.current !== result.hostId &&
+            result.selfId === result.hostId
+          ) {
+            notify("success", "Теперь вы ведущий");
+          }
+          previousHost.current = result.hostId;
           setRoom(result);
           setError("");
         }
@@ -91,7 +100,10 @@ function useRoom(code: string, initial: Room | undefined, home: () => void) {
 export function Lobby({ code, initial, home }: Props) {
   const { room, error, update, session, ended } = useRoom(code, initial, home);
   const [selected, select] = useState("");
-  const player = room?.members.find((member) => member.id === selected);
+  const player =
+    room?.selfId === room?.hostId
+      ? room?.members.find((member) => member.id === selected)
+      : undefined;
   const menu = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
     function outside(e: Event) {
@@ -159,17 +171,22 @@ export function Lobby({ code, initial, home }: Props) {
                     </svg>
                   </summary>
                   <div className={actions.panel}>
-                    <button onClick={home}>На главную</button>
                     {room.hostId === room.selfId ? (
-                      <ManageRoom
-                        room={room}
-                        session={session}
-                        update={update}
-                        home={home}
-                        dismiss={dismiss}
-                      />
+                      <>
+                        <LeaveRoom host session={session} home={home} dismiss={dismiss} />
+                        <ManageRoom
+                          room={room}
+                          session={session}
+                          update={update}
+                          home={home}
+                          dismiss={dismiss}
+                        />
+                      </>
                     ) : (
-                      <LeaveRoom session={session} home={home} dismiss={dismiss} />
+                      <>
+                        <button onClick={home}>На главную</button>
+                        <LeaveRoom session={session} home={home} dismiss={dismiss} />
+                      </>
                     )}
                   </div>
                 </details>

@@ -58,6 +58,18 @@ impl RoomState {
         }
         Ok(())
     }
+
+    // The host is always the first remaining member in join order.
+    pub fn host_home(&mut self, token: &str, id: &str) -> Result<Option<LeaveDraft>, Status> {
+        self.host(token)?;
+        let Some(next) = self.members.get(1) else {
+            return Ok(None);
+        };
+        self.recovery
+            .prepare(&self.members[0].browser, id, Some(next.player.clone()))
+            .map(Some)
+    }
+
     pub fn set_access(&mut self, token: &str, access: Access, id: &str) -> Result<Room, Status> {
         self.host(token)?;
         super::validate_id(id)?;
@@ -119,22 +131,34 @@ impl RoomState {
             return Err(Status::permission_denied("Player only"));
         }
         let browser = member.browser.clone();
-        self.recovery.prepare(&browser, id)
+        self.recovery.prepare(&browser, id, None)
     }
     pub fn leave(&mut self, token: &str, id: &str) -> Result<(), Status> {
         if matches!(self.revoked.get(token),Some(Revoked::Left(previous)) if previous==id) {
             return Ok(());
         }
-        let player = self.authenticate(token)?.player.id.clone();
-        if player == self.host_id {
-            return Err(Status::permission_denied("Player only"));
-        }
+        self.authenticate(token)?;
         let index = self
             .members
             .iter()
             .position(|m| m.token == token)
             .ok_or_else(|| Status::unauthenticated("Invalid session"))?;
-        self.recovery.confirm(&self.members[index], id)?;
+        let next = if index == 0 {
+            Some(
+                self.members
+                    .get(1)
+                    .ok_or_else(|| Status::failed_precondition("STALE_LEAVE"))?
+                    .player
+                    .clone(),
+            )
+        } else {
+            None
+        };
+        self.recovery
+            .confirm(&self.members[index], id, next.as_ref())?;
+        if let Some(player) = next {
+            self.host_id = player.id;
+        }
         let member = self.members.remove(index);
         self.revoked.insert(member.token, Revoked::Left(id.into()));
         Ok(())

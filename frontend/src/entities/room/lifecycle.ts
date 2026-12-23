@@ -1,4 +1,4 @@
-import { request, RoomError, type Room, type Access } from "./api";
+import { request, RoomError, type Room, type Access, type Player } from "./api";
 import { forgetSession, randomHex } from "./session";
 
 export interface Session {
@@ -8,6 +8,7 @@ export interface Session {
 export interface Draft {
   leaveId: string;
   recoveryCode: string;
+  successor?: Player;
 }
 
 export function message(error: unknown) {
@@ -39,4 +40,17 @@ export async function endRoom(session: Session, requestId: string) {
 
 export function roomAccess(code: string) {
   return request<{ access: Access }>("/" + code + "/access");
+}
+
+export async function hostHome(session: Session, requestId: string) {
+  const draft = await request<Draft | { ended: true }>(
+    "/" + session.code + "/host/home",
+    session.token,
+    { requestId },
+  );
+  if ("ended" in draft) {
+    forgetSession(session.code, session.token, true);
+    return null;
+  }
+  return draft;
 }
