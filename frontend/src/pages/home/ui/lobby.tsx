@@ -102,7 +102,17 @@ export function Lobby({ code, initial, home }: Props) {
                         aria-label={"Управление игроком " + name}
                         onClick={() => select(id)}
                       >
-                        •••
+                        <svg
+                          aria-hidden="true"
+                          width="18"
+                          height="4"
+                          viewBox="0 0 18 4"
+                          fill="currentColor"
+                        >
+                          <circle cx="2" cy="2" r="1.5" />
+                          <circle cx="9" cy="2" r="1.5" />
+                          <circle cx="16" cy="2" r="1.5" />
+                        </svg>
                       </button>
                     )
                   )}
