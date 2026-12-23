@@ -268,3 +268,9 @@
     transition: none !important;
   }
 }
+.ticket .manage {
+  margin-left: auto;
+  min-width: 46px;
+  background: #203952;
+  letter-spacing: 2px;
+}

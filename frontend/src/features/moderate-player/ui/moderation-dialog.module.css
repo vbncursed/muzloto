@@ -1,0 +1,11 @@
+dialog button.remove {
+  background: #203952;
+}
+dialog button.block {
+  background: #602839;
+  color: #ffe1e2;
+}
+.description {
+  font-size: 15px;
+  line-height: 1.55;
+}

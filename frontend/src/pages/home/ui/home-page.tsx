@@ -1,5 +1,5 @@
-import { useState, type SubmitEvent } from "react";
-import { createRoom, joinRoom, RoomError, type Room } from "@/entities/room";
+import { useState, useCallback, type SubmitEvent } from "react";
+import { createRoom, joinRoom, lastRoom, RoomError, type Room } from "@/entities/room";
 import { Lobby } from "./lobby";
 import styles from "./home-page.module.css";
 
@@ -18,11 +18,11 @@ export function HomePage() {
     setRoom(result);
     setCode(result.code);
   }
-  function home() {
+  const home = useCallback(() => {
     sessionStorage.removeItem(sessionKey);
     setRoom(undefined);
     setCode(null);
-  }
+  }, []);
   return (
     <main className={styles.desktop}>
       <div className={styles.snow} aria-hidden="true" />
@@ -31,20 +31,14 @@ export function HomePage() {
           <div className={styles.edition}>Новогодний выпуск</div>
           <h1>Музлото</h1>
         </header>
-        {code ? <Lobby code={code} initial={room} home={home} /> : <Entry onEnter={openRoom} />}
+        {code ? (
+          <Lobby code={code} initial={room} home={home} />
+        ) : (
+          <Entry onEnter={openRoom} resume={setCode} />
+        )}
       </section>
     </main>
   );
-}
-
-function attemptId(code: string, name: string) {
-  const key = "muzloto.attempt";
-  const signature = JSON.stringify([code, name]);
-  const saved = sessionStorage.getItem(key);
-  if (saved?.startsWith(signature + ":")) return saved.slice(signature.length + 1);
-  const id = crypto.getRandomValues(new Uint32Array(4)).join("-");
-  sessionStorage.setItem(key, signature + ":" + id);
-  return id;
 }
 
 function useEntry(onEnter: (room: Room) => void) {
@@ -61,9 +55,7 @@ function useEntry(onEnter: (room: Room) => void) {
     setError("");
     try {
       const code = String(data.get("code") ?? "");
-      const id = attemptId(code, name);
-      const result = await (join ? joinRoom(code, name, id) : createRoom(name, id));
-      sessionStorage.removeItem("muzloto.attempt");
+      const result = await (join ? joinRoom(code, name) : createRoom(name));
       onEnter(result);
     } catch (reason) {
       setError(
@@ -76,10 +68,22 @@ function useEntry(onEnter: (room: Room) => void) {
   return { join, setJoin, pending, error, setError, submit };
 }
 
-function Entry({ onEnter }: { onEnter: (room: Room) => void }) {
+function Entry({
+  onEnter,
+  resume,
+}: {
+  resume: (code: string) => void;
+  onEnter: (room: Room) => void;
+}) {
+  const previous = lastRoom();
   const { join, setJoin, pending, error, setError, submit } = useEntry(onEnter);
   return (
     <form onSubmit={submit} className={styles.body}>
+      {previous && (
+        <button type="button" disabled={pending} onClick={() => resume(previous)}>
+          Вернуться в комнату {previous}
+        </button>
+      )}
       <div className={styles.switch}>
         {["Новая комната", "Войти по коду"].map((label, index) => (
           <button
