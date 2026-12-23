@@ -49,7 +49,7 @@ export function Lobby({ code, initial, home }: Props) {
       await navigator.clipboard.writeText(code);
       notify("success", "Код скопирован");
     } catch {
-      notify("error", "Выделите код и скопируйте вручную");
+      notify("error", "Не удалось скопировать код. Попробуйте ещё раз.");
     }
   }
   return (

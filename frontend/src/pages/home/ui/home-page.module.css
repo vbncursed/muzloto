@@ -191,7 +191,9 @@
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.1em;
   color: var(--red);
-  user-select: all;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
 }
 .invite span {
   display: inline-block;
