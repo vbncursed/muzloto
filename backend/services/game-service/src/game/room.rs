@@ -2,6 +2,14 @@ use game_api::v1::{Access, Action, Player, Room};
 use std::collections::{HashMap, HashSet};
 use tonic::Status;
 
+use super::recovery::Recovery;
+use game_api::v1::LeaveDraft;
+enum Revoked {
+    Blocked,
+    Removed,
+    Left(String),
+}
+
 pub(super) struct Member {
     pub player: Player,
     pub browser: String,
@@ -10,9 +18,7 @@ pub(super) struct Member {
 
 impl Member {
     pub fn new(name: String, browser: String, token: String) -> Result<Self, Status> {
-        let mut bytes = [0; 16];
-        getrandom::fill(&mut bytes).map_err(|_| Status::internal("Player ID unavailable"))?;
-        let id = format!("{:032x}", u128::from_be_bytes(bytes));
+        let id = super::random_id()?;
         Ok(Self {
             player: Player { id, name },
             browser,
@@ -28,7 +34,8 @@ pub(super) struct RoomState {
     host_id: String,
     members: Vec<Member>,
     blocked: HashSet<String>,
-    revoked: HashMap<String, Action>,
+    revoked: HashMap<String, Revoked>,
+    recovery: Recovery,
 }
 
 impl RoomState {
@@ -41,6 +48,7 @@ impl RoomState {
             members: vec![host],
             blocked: HashSet::new(),
             revoked: HashMap::new(),
+            recovery: Recovery::default(),
         }
     }
 
@@ -88,10 +96,45 @@ impl RoomState {
             .ok_or_else(|| Status::not_found("Player not found"))?;
         let removed = self.members.remove(index);
         if action == Action::Block {
-            self.blocked.insert(removed.browser);
+            self.blocked.insert(removed.browser.clone());
         }
-        self.revoked.insert(removed.token, action);
+        self.recovery.discard(&removed.browser);
+        self.revoked.insert(
+            removed.token,
+            if action == Action::Block {
+                Revoked::Blocked
+            } else {
+                Revoked::Removed
+            },
+        );
         self.view(token)
+    }
+
+    pub fn prepare(&mut self, token: &str, id: &str) -> Result<LeaveDraft, Status> {
+        let member = self.authenticate(token)?;
+        if member.player.id == self.host_id {
+            return Err(Status::permission_denied("Player only"));
+        }
+        let browser = member.browser.clone();
+        self.recovery.prepare(&browser, id)
+    }
+    pub fn leave(&mut self, token: &str, id: &str) -> Result<(), Status> {
+        if matches!(self.revoked.get(token),Some(Revoked::Left(previous)) if previous==id) {
+            return Ok(());
+        }
+        let player = self.authenticate(token)?.player.id.clone();
+        if player == self.host_id {
+            return Err(Status::permission_denied("Player only"));
+        }
+        let index = self
+            .members
+            .iter()
+            .position(|m| m.token == token)
+            .ok_or_else(|| Status::unauthenticated("Invalid session"))?;
+        self.recovery.confirm(&self.members[index], id)?;
+        let member = self.members.remove(index);
+        self.revoked.insert(member.token, Revoked::Left(id.into()));
+        Ok(())
     }
 
     pub fn join(&mut self, member: Member) -> Result<(), Status> {
@@ -109,13 +152,15 @@ impl RoomState {
         {
             return Err(Status::already_exists("Name taken"));
         }
+        self.recovery.discard(&member.browser);
         self.members.push(member);
         Ok(())
     }
 
     fn authenticate(&self, token: &str) -> Result<&Member, Status> {
         match self.revoked.get(token) {
-            Some(Action::Block) => return Err(Status::permission_denied("BLOCKED")),
+            Some(Revoked::Left(_)) => return Err(Status::unauthenticated("LEFT")),
+            Some(Revoked::Blocked) => return Err(Status::permission_denied("BLOCKED")),
             Some(_) => return Err(Status::unauthenticated("REMOVED")),
             None => {}
         }

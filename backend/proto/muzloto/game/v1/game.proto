@@ -26,6 +26,12 @@ service GameService {
   rpc SetRoomAccess(SetRoomAccessRequest) returns (Room) {
     option (google.api.http) = {post: "/api/v1/rooms/{code}/access" body: "*"};
   }
+  rpc PrepareLeave(PrepareLeaveRequest) returns (LeaveDraft) {
+    option (google.api.http) = {post: "/api/v1/rooms/{code}/leave/prepare" body: "*"};
+  }
+  rpc LeaveRoom(LeaveRoomRequest) returns (CommandResult) {
+    option (google.api.http) = {post: "/api/v1/rooms/{code}/leave" body: "*"};
+  }
   rpc GetHealth(HealthRequest) returns (HealthResponse) {
     option (google.api.http) = {get: "/api/v1/game/health"};
   }
@@ -92,4 +98,24 @@ message SetRoomAccessRequest {
   string code = 1;
   Access access = 2;
   string request_id = 3;
+}
+
+message PrepareLeaveRequest {
+  string code = 1;
+  string request_id = 2;
+}
+
+message LeaveDraft {
+  string leave_id = 1;
+  string recovery_code = 2;
+}
+
+message LeaveRoomRequest {
+  string code = 1;
+  string request_id = 2;
+  string leave_id = 3;
+}
+
+message CommandResult {
+  string status = 1;
 }

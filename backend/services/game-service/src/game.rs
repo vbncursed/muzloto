@@ -1,4 +1,6 @@
+mod recovery;
 mod room;
+use game_api::v1::{CommandResult, LeaveDraft, LeaveRoomRequest, PrepareLeaveRequest};
 use room::{Member, RoomState};
 use std::collections::{HashMap, hash_map::Entry};
 use std::sync::{Mutex, MutexGuard};
@@ -140,6 +142,12 @@ impl Game {
     }
 }
 
+fn random_id() -> Result<String, Status> {
+    let mut bytes = [0; 16];
+    getrandom::fill(&mut bytes).map_err(|_| Status::internal("Random source unavailable"))?;
+    Ok(format!("{:032x}", u128::from_be_bytes(bytes)))
+}
+
 fn validate_id(id: &str) -> Result<(), Status> {
     if id.is_empty() || id.len() > 64 {
         return Err(Status::invalid_argument("Invalid request ID"));
@@ -210,6 +218,30 @@ impl GameService for Game {
             .room(&input.code)?
             .set_access(session(&request)?, input.access(), &input.request_id)
             .map(Response::new)
+    }
+    async fn prepare_leave(
+        &self,
+        request: Request<PrepareLeaveRequest>,
+    ) -> Result<Response<LeaveDraft>, Status> {
+        let input = request.get_ref();
+        validate_id(&input.request_id)?;
+        self.store()?
+            .room(&input.code)?
+            .prepare(session(&request)?, &input.request_id)
+            .map(Response::new)
+    }
+    async fn leave_room(
+        &self,
+        request: Request<LeaveRoomRequest>,
+    ) -> Result<Response<CommandResult>, Status> {
+        let input = request.get_ref();
+        validate_id(&input.request_id)?;
+        self.store()?
+            .room(&input.code)?
+            .leave(session(&request)?, &input.leave_id)?;
+        Ok(Response::new(CommandResult {
+            status: "LEFT".into(),
+        }))
     }
     async fn get_health(
         &self,
