@@ -17,7 +17,7 @@ async fn setup() -> (Game, Room, String) {
     (g, h, draft.recovery_code)
 }
 
-async fn ask(g: &Game, h: &Room, b: u64, code: &str) -> Result<ReturnStatus, Status> {
+pub(super) async fn ask(g: &Game, h: &Room, b: u64, code: &str) -> Result<ReturnStatus, Status> {
     g.request_return(request(
         RequestReturnRequest {
             code: h.code.clone(),
@@ -31,7 +31,7 @@ async fn ask(g: &Game, h: &Room, b: u64, code: &str) -> Result<ReturnStatus, Sta
     .await
     .map(Response::into_inner)
 }
-async fn decide(g: &Game, h: &Room, t: u64, id: &str) -> Result<Room, Status> {
+pub(super) async fn decide(g: &Game, h: &Room, t: u64, id: &str) -> Result<Room, Status> {
     g.decide_return(request(
         DecideReturnRequest {
             code: h.code.clone(),
@@ -45,7 +45,14 @@ async fn decide(g: &Game, h: &Room, t: u64, id: &str) -> Result<Room, Status> {
     .await
     .map(Response::into_inner)
 }
-async fn restore(g: &Game, h: &Room, b: u64, t: u64, name: &str, id: &str) -> Result<Room, Status> {
+pub(super) async fn restore(
+    g: &Game,
+    h: &Room,
+    b: u64,
+    t: u64,
+    name: &str,
+    id: &str,
+) -> Result<Room, Status> {
     g.join_room(request(
         JoinRoomRequest {
             code: h.code.clone(),
@@ -165,5 +172,60 @@ async fn returns_rate_limit() {
     assert_eq!(
         ask(&g, &h, 3, "wrong").await.unwrap_err().code(),
         Code::ResourceExhausted
+    );
+}
+
+#[tokio::test]
+async fn request_and_status_retries_are_bound_to_identity_and_device() {
+    let (g, h, code) = setup().await;
+    let pending = ask(&g, &h, 3, &code).await.unwrap();
+    assert_eq!(ask(&g, &h, 3, &code).await.unwrap(), pending);
+    assert!(ask(&g, &h, 3, "wrong").await.is_err());
+    let status = |browser, secret, id: String| {
+        g.get_return_status(request(
+            ReturnStatusRequest {
+                code: h.code.clone(),
+                id,
+            },
+            browser,
+            secret,
+        ))
+    };
+    for (browser, secret, id) in [
+        (4, 103, pending.id.clone()),
+        (3, 104, pending.id.clone()),
+        (3, 103, "other".into()),
+    ] {
+        assert_eq!(
+            status(browser, secret, id).await.unwrap_err().message(),
+            "RETURN_EXPIRED"
+        );
+    }
+    assert_eq!(
+        status(3, 103, pending.id.clone())
+            .await
+            .unwrap()
+            .into_inner(),
+        pending
+    );
+    decide(&g, &h, 1, &pending.id).await.unwrap();
+    assert_eq!(
+        status(3, 103, pending.id)
+            .await
+            .unwrap()
+            .into_inner()
+            .state(),
+        ReturnState::Approved
+    );
+}
+
+#[tokio::test]
+async fn choosing_a_fresh_membership_retires_the_old_recovery_code() {
+    let (g, h, code) = setup().await;
+    set(&g, &h, 1, Access::Open, "o").await.unwrap();
+    join(&g, &h, 2, 7, "Саша").await.unwrap();
+    assert_eq!(
+        ask(&g, &h, 3, &code).await.unwrap_err().message(),
+        "RETURN_DENIED"
     );
 }

@@ -1,15 +1,20 @@
+use super::bingo::Bingo;
 use game_api::v1::{Access, Action, Player, Room};
+use game_api::v1::{MatchState, PlayRequest, ResolveRequest};
+use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use tonic::Status;
 
 use super::recovery::Recovery;
 use game_api::v1::{LeaveDraft, RequestReturnRequest, ReturnStatus};
+#[derive(Clone, Serialize, Deserialize)]
 enum Revoked {
     Blocked,
     Removed,
     Left(String),
 }
 
+#[derive(Clone, Serialize, Deserialize)]
 pub(super) struct Member {
     pub player: Player,
     pub browser: String,
@@ -27,6 +32,7 @@ impl Member {
     }
 }
 
+#[derive(Clone, Serialize, Deserialize)]
 pub(super) struct RoomState {
     code: String,
     pub access: Access,
@@ -36,6 +42,7 @@ pub(super) struct RoomState {
     blocked: HashSet<String>,
     revoked: HashMap<String, Revoked>,
     pub recovery: Recovery,
+    bingo: Bingo,
 }
 
 impl RoomState {
@@ -49,6 +56,7 @@ impl RoomState {
             blocked: HashSet::new(),
             revoked: HashMap::new(),
             recovery: Recovery::default(),
+            bingo: Bingo::default(),
         }
     }
 
@@ -59,9 +67,81 @@ impl RoomState {
         Ok(())
     }
 
+    fn require_idle(&self) -> Result<(), Status> {
+        if self.bingo.active() {
+            return Err(Status::failed_precondition("GAME_ACTIVE"));
+        }
+        Ok(())
+    }
+
+    pub fn can_end(&self, token: &str) -> Result<(), Status> {
+        self.host(token)?;
+        self.require_idle()
+    }
+
+    pub fn resolve_request(
+        &self,
+        token: &str,
+        input: &PlayRequest,
+    ) -> Result<ResolveRequest, Status> {
+        let actor = self.authenticate(token)?;
+        Ok(ResolveRequest {
+            state: Some(self.bingo.0.clone()),
+            command: Some(input.clone()),
+            player_id: actor.player.id.clone(),
+            host: actor.player.id == self.host_id,
+            tracks: vec![],
+        })
+    }
+
+    // No DB lock is held during the engine RPC. Recheck the roster and caller under the write lock.
+    pub fn apply_result(
+        &mut self,
+        token: &str,
+        before: &ResolveRequest,
+        after: MatchState,
+    ) -> Result<Room, Status> {
+        let actor = self.authenticate(token)?;
+        let same_identity =
+            actor.player.id == before.player_id && (actor.player.id == self.host_id) == before.host;
+        if !same_identity || Some(&self.bingo.0) != before.state.as_ref() {
+            return Err(Status::aborted("STALE_GAME"));
+        }
+        if after.revision != self.bingo.0.revision {
+            match after.last_command.as_ref().map(|c| c.action.as_str()) {
+                Some("START") => self.change_admission(Access::Closed),
+                Some("RESET") => self.change_admission(Access::Open),
+                _ => (),
+            }
+            self.bingo.0 = after;
+            self.bingo.sync_lobby(&self.members[1..]);
+        }
+        self.view(token)
+    }
+
+    pub fn authorize_clip(&self, token: &str, number: u32) -> Result<(), Status> {
+        self.host(token)?;
+        let state = &self.bingo.0;
+        let current = state.played.last();
+        let next = state.remaining.last().filter(|_| state.phase == "PLAYING");
+        if [current, next]
+            .into_iter()
+            .flatten()
+            .any(|t| t.number == number)
+        {
+            return Ok(());
+        }
+        Err(Status::permission_denied("Clip unavailable"))
+    }
+
+    fn change_admission(&mut self, access: Access) {
+        self.access = access;
+        self.recovery.reset_requests();
+    }
+
     // The host is always the first remaining member in join order.
     pub fn host_home(&mut self, token: &str, id: &str) -> Result<Option<LeaveDraft>, Status> {
-        self.host(token)?;
+        self.can_end(token)?;
         let Some(next) = self.members.get(1) else {
             return Ok(None);
         };
@@ -72,6 +152,7 @@ impl RoomState {
 
     pub fn set_access(&mut self, token: &str, access: Access, id: &str) -> Result<Room, Status> {
         self.host(token)?;
+        self.require_idle()?;
         super::validate_id(id)?;
         if access == Access::Unspecified {
             return Err(Status::invalid_argument("Invalid access"));
@@ -83,9 +164,8 @@ impl RoomState {
         } else {
             self.access_commands.insert(id.into(), access);
             if self.access != access {
-                self.recovery.reset_requests();
+                self.change_admission(access);
             }
-            self.access = access;
         }
         self.view(token)
     }
@@ -101,6 +181,7 @@ impl RoomState {
         if self.authenticate(token)?.player.id != self.host_id || target == self.host_id {
             return Err(Status::permission_denied("Host only"));
         }
+        self.require_idle()?;
         if action == Action::Unspecified {
             return Err(Status::invalid_argument("Invalid action"));
         }
@@ -110,6 +191,7 @@ impl RoomState {
             .position(|m| m.player.id == target)
             .ok_or_else(|| Status::not_found("Player not found"))?;
         let removed = self.members.remove(index);
+        self.bingo.sync_lobby(&self.members[1..]);
         if action == Action::Block {
             self.blocked.insert(removed.browser.clone());
         }
@@ -144,6 +226,7 @@ impl RoomState {
             .position(|m| m.token == token)
             .ok_or_else(|| Status::unauthenticated("Invalid session"))?;
         let next = if index == 0 {
+            self.require_idle()?;
             Some(
                 self.members
                     .get(1)
@@ -161,6 +244,7 @@ impl RoomState {
         }
         let member = self.members.remove(index);
         self.revoked.insert(member.token, Revoked::Left(id.into()));
+        self.bingo.sync_lobby(&self.members[1..]);
         Ok(())
     }
 
@@ -183,7 +267,9 @@ impl RoomState {
         let name = super::player_name(&input.name)?;
         let taken = self.name_taken(&name);
         self.recovery
-            .request(input, browser, secret, self.access, taken)
+            .request(input, browser, secret, self.access, taken, |id| {
+                self.bingo.admitted(id)
+            })
     }
     pub fn return_status(
         &self,
@@ -195,20 +281,27 @@ impl RoomState {
         let application = self.recovery.lookup(id, browser, secret)?;
         Ok(application.status(self.name_taken(&application.public.name)))
     }
-    pub fn join(&mut self, member: Member, id: &str, secret: &str) -> Result<(), Status> {
+    pub fn join(&mut self, mut member: Member, id: &str, secret: &str) -> Result<(), Status> {
         if !id.is_empty() {
-            self.recovery.authorize(id, &member, secret)?;
+            member.player.id = self.recovery.authorize(id, &member, secret)?;
+            if !self.bingo.admitted(&member.player.id) {
+                return Err(Status::permission_denied("RETURN_DENIED"));
+            }
         } else if self.access == Access::Closed {
             return Err(Status::permission_denied("JOIN_CLOSED"));
         }
         if self.members.iter().any(|m| m.browser == member.browser) {
             return Err(Status::already_exists("ALREADY_JOINED"));
         }
+        if self.members.len() >= 41 {
+            return Err(Status::resource_exhausted("ROOM_FULL"));
+        }
         if self.name_taken(&member.player.name) {
             return Err(Status::already_exists("NAME_TAKEN"));
         }
         self.recovery.discard(&member.browser);
         self.members.push(member);
+        self.bingo.sync_lobby(&self.members[1..]);
         Ok(())
     }
 
@@ -234,6 +327,10 @@ impl RoomState {
             members: self.members.iter().map(|m| m.player.clone()).collect(),
             host_id: self.host_id.clone(),
             self_id: viewer.player.id.clone(),
+            game: Some(
+                self.bingo
+                    .view(&viewer.player.id, viewer.player.id == self.host_id),
+            ),
             pending_returns: if viewer.player.id == self.host_id {
                 self.recovery.pending()
             } else {

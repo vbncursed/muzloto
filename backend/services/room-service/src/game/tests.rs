@@ -194,6 +194,8 @@ async fn moderation_rejoin() {
 }
 mod access;
 mod end;
+mod gameplay;
 mod handoff;
 mod leave;
+mod postgres;
 mod returns;

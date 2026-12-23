@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/game-api", "services/game-service"]
+members = ["crates/game-api", "services/room-service", "services/game-service", "services/music-service"]
 resolver = "3"
 
 [workspace.package]
@@ -13,3 +13,4 @@ tokio = "1.55.0"
 tonic = "0.14.11"
 tonic-prost = "0.14.11"
 tonic-prost-build = "0.14.11"
+serde = { version = "1.0.230", features = ["derive"] }

@@ -9,5 +9,6 @@ COPY --chown=node:node package.json yarn.lock .yarnrc.yml ./
 RUN corepack yarn install --immutable
 
 COPY --chown=node:node index.html tsconfig.json vite.config.ts ./
+COPY --chown=node:node public/ ./public/
 COPY --chown=node:node src/ ./src/
 CMD ["corepack", "yarn", "dev", "--host", "0.0.0.0", "--strictPort"]

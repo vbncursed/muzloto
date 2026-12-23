@@ -1,0 +1,43 @@
+.members ul {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 0;
+}
+.members ul > li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 47px;
+  border-top: 1px solid #354960;
+}
+.members ul > li span {
+  overflow-wrap: anywhere;
+}
+.members small {
+  margin-left: auto;
+  white-space: nowrap;
+  color: var(--pine);
+}
+.members .manage {
+  display: grid;
+  place-items: center;
+  flex: 0 0 46px;
+  margin-left: -6px;
+  padding: 0;
+  color: #9aafc4;
+  transition:
+    color 0.15s,
+    background-color 0.15s,
+    transform 0.15s;
+}
+.members .manage:active,
+.members .manage:focus-visible {
+  color: var(--pine);
+  background-color: #98daca12;
+}
+@media (hover: hover) and (pointer: fine) {
+  .members .manage:hover {
+    color: var(--pine);
+    background-color: #98daca12;
+  }
+}

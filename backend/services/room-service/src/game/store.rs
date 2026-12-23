@@ -6,9 +6,9 @@ use super::{
 use game_api::v1::{JoinRoomRequest, Room};
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet, hash_map::Entry};
-use tonic::{Request, Response, Status};
+use tonic::{Request, Status};
 
-#[derive(Default)]
+#[derive(Default, serde::Serialize, serde::Deserialize)]
 pub(super) struct Store {
     ended: HashMap<String, ([u8; 32], String)>,
     retired: HashSet<[u8; 32]>,
@@ -16,6 +16,7 @@ pub(super) struct Store {
     attempts: HashMap<String, Attempt>,
 }
 
+#[derive(serde::Serialize, serde::Deserialize)]
 struct Attempt {
     browser: String,
     request_id: String,
@@ -23,6 +24,13 @@ struct Attempt {
     target: Option<String>,
     return_id: String,
     code: String,
+}
+
+// Json<T> requires Debug, but diagnostics must never expose tokens or recovery data.
+impl std::fmt::Debug for Store {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Store").finish_non_exhaustive()
+    }
 }
 
 impl Store {
@@ -38,7 +46,7 @@ impl Store {
         {
             return Ok(());
         }
-        self.room(code)?.host(token)?;
+        self.room(code)?.can_end(token)?;
         self.rooms.remove(code);
         self.ended.insert(code.into(), (key, id.into()));
         self.attempts.retain(|secret, a| {
@@ -59,7 +67,7 @@ impl Store {
         name: &str,
         request_id: &str,
         join: Option<&JoinRoomRequest>,
-    ) -> Result<Response<Room>, Status> {
+    ) -> Result<Room, Status> {
         let target = join.map(|input| input.code.as_str());
         let return_id = join.map_or("", |input| input.return_id.as_str());
         let token = session(request)?;
@@ -87,8 +95,7 @@ impl Store {
                 .rooms
                 .get(&previous.code)
                 .ok_or_else(|| Status::not_found("Room not found"))?
-                .view(token)
-                .map(Response::new);
+                .view(token);
         }
         let member = Member::new(name.clone(), browser.into(), token.into())?;
         let result = match join {
@@ -111,7 +118,7 @@ impl Store {
                 code: result.code.clone(),
             },
         );
-        Ok(Response::new(result))
+        Ok(result)
     }
 
     pub fn room(&mut self, code: &str) -> Result<&mut RoomState, Status> {
@@ -139,5 +146,28 @@ impl Store {
             }
         }
         Err(Status::resource_exhausted("Room codes unavailable"))
+    }
+}
+
+#[cfg(test)]
+mod snapshot_tests {
+    use super::*;
+    #[test]
+    fn snapshot_preserves_session_and_end_without_reopening_room() {
+        let mut store = Store::default();
+        let token = "1".repeat(64);
+        let host = Member::new("Ира".into(), "2".repeat(32), token.clone()).unwrap();
+        let room = store.create(host, &token).unwrap();
+        let mut restored: Store =
+            serde_json::from_slice(&serde_json::to_vec(&store).unwrap()).unwrap();
+        assert_eq!(
+            restored.room(&room.code).unwrap().view(&token).unwrap(),
+            room
+        );
+        restored.end(&room.code, &token, "finish").unwrap();
+        let mut ended: Store =
+            serde_json::from_slice(&serde_json::to_vec(&restored).unwrap()).unwrap();
+        assert!(ended.room(&room.code).is_err());
+        assert!(ended.end(&room.code, &token, "finish").is_ok());
     }
 }

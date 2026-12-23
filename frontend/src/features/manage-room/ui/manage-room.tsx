@@ -52,9 +52,11 @@ export function ManageRoom({ room, session, update, home, dismiss }: Props) {
   }
   return (
     <>
-      <button disabled={busy} onClick={change}>
-        {closed ? "Открыть вход" : "Закрыть вход"}
-      </button>
+      {room.game.phase === "LOBBY" && (
+        <button disabled={busy} onClick={change}>
+          {closed ? "Открыть вход" : "Закрыть вход"}
+        </button>
+      )}
       <button
         className={styles.secondary}
         disabled={busy}

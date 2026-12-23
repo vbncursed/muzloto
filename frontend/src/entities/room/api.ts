@@ -1,3 +1,4 @@
+import type { GameView } from "./game";
 import {
   attempt,
   clearAttempt,
@@ -19,6 +20,7 @@ export interface PendingReturn {
   createdAt: string;
 }
 export interface Room {
+  game: GameView;
   access: Access;
   pendingReturns?: PendingReturn[];
   code: string;
@@ -30,6 +32,16 @@ export interface Room {
 export type Action = "REMOVE" | "BLOCK";
 const base = "/api/v1/rooms";
 const reasons: Record<string, string> = {
+  NOT_READY: "Дождитесь, пока все игроки выберут карточки.",
+  MUSIC_MISSING: "Музыка недоступна. Проверьте файлы на сервере.",
+  CARD_TAKEN: "Эту карточку уже выбрали. Выберите другую.",
+  INVALID_CARD: "Выберите карточку от 1 до 40.",
+  GAME_ACTIVE: "Игра уже началась.",
+  ROOM_FULL: "В комнате уже 40 игроков.",
+  STALE_GAME: "Игра обновилась. Повторите действие.",
+  INVALID_PHASE: "Сейчас это действие недоступно.",
+  HOST_ONLY: "Это действие доступно только ведущему.",
+  PLAYER_ONLY: "Это действие доступно только игрокам.",
   ROOM_ENDED: "Комната больше не существует.",
   LEFT: "Вы вышли из комнаты.",
   JOIN_CLOSED: "Ведущий временно закрыл вход.",

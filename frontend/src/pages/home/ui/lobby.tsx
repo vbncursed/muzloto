@@ -6,7 +6,9 @@ import actions from "@/shared/ui/room-actions.module.css";
 import { ManageRoom } from "@/features/manage-room";
 import { LeaveRoom } from "@/features/leave-room";
 import { notify } from "@/shared/ui/notifications";
-import { ModerationDialog } from "@/features/moderate-player";
+import { Members } from "./members";
+import { GameTable, GameMenu, LobbyCards, usePlay } from "@/features/play-game";
+import type { Session } from "@/entities/room";
 import { InvitePlayer } from "@/features/invite-player";
 import styles from "@/shared/ui/ticket.module.css";
 
@@ -41,6 +43,7 @@ function useRoom(code: string, initial: Room | undefined, home: () => void) {
     }
     let active = true;
     let timer: number;
+    let delay = 1500;
     function stop(ended: boolean) {
       active = false;
       window.clearTimeout(timer);
@@ -63,6 +66,7 @@ function useRoom(code: string, initial: Room | undefined, home: () => void) {
             notify("success", "Теперь вы ведущий");
           }
           previousHost.current = result.hostId;
+          delay = result.game.phase === "PLAYING" ? 750 : 1500;
           setRoom(result);
           setError("");
         }
@@ -76,7 +80,8 @@ function useRoom(code: string, initial: Room | undefined, home: () => void) {
         }
         setError("Связь потеряна. Переподключаемся…");
       } finally {
-        if (active && version === revision.current) timer = window.setTimeout(refresh, 3000);
+        if (active && version === revision.current)
+          timer = window.setTimeout(refresh, document.hidden ? 5000 : delay);
       }
     }
     const resume = () => {
@@ -118,11 +123,35 @@ export function Lobby({ code, initial, home: navigateHome }: Props) {
   function home() {
     if (mounted.current) navigateHome();
   }
-  const [selected, select] = useState("");
-  const player =
-    room?.selfId === room?.hostId
-      ? room?.members.find((member) => member.id === selected)
-      : undefined;
+  if (ended)
+    return (
+      <Dialog title="Ведущий завершил комнату" onClose={() => {}}>
+        <div className={actions.hint}>Спасибо за игру!</div>
+        <button onClick={home}>На главную</button>
+      </Dialog>
+    );
+  return (
+    <div className={styles.body}>
+      {error && <p role="alert">{error}</p>}
+      {!room && !error && <p>Открываем комнату…</p>}
+      {room && session && <Content room={room} home={home} session={session} update={update} />}
+      {!room && <button onClick={home}>На главную</button>}
+    </div>
+  );
+}
+
+interface ContentProps {
+  room: Room;
+  session: Session;
+  update: (room: Room) => void;
+  home: () => void;
+}
+
+function Content({ room, session, update, home }: ContentProps) {
+  const table = usePlay(room, session, update);
+  const code = room.code;
+  const lobby = room.game.phase === "LOBBY";
+  const active = !lobby && room.game.phase !== "FINISHED";
   const menu = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
     function outside(e: Event) {
@@ -149,20 +178,11 @@ export function Lobby({ code, initial, home: navigateHome }: Props) {
       menu.current.querySelector("summary")?.focus();
     }
   }
-  if (ended)
-    return (
-      <Dialog title="Ведущий завершил комнату" onClose={() => {}}>
-        <div className={actions.hint}>Спасибо за игру!</div>
-        <button onClick={home}>На главную</button>
-      </Dialog>
-    );
   return (
-    <div className={styles.body}>
-      {error && <p role="alert">{error}</p>}
-      {!room && !error && <p>Открываем комнату…</p>}
-      {room && (
-        <>
-          <div className={styles.invite}>
+    <>
+      <div className={styles.invite}>
+        {lobby && (
+          <>
             Код комнаты
             <output>
               {[...code].map((digit, index) => (
@@ -172,93 +192,66 @@ export function Lobby({ code, initial, home: navigateHome }: Props) {
               ))}
             </output>
             {room.access === "CLOSED" && <strong className={actions.closed}>Вход закрыт</strong>}
-            <div className={styles.tools}>
-              <InvitePlayer code={code} />
-              {session && (
-                <details ref={menu} className={actions.menu}>
-                  <summary aria-label="Меню комнаты">
-                    <svg
-                      width="20"
-                      height="20"
-                      aria-hidden="true"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.8"
-                      strokeLinecap="round"
-                    >
-                      <path d="M2 5h16M2 10h16M2 15h16" />
-                    </svg>
-                  </summary>
-                  <div className={actions.panel}>
-                    {room.hostId === room.selfId ? (
-                      <>
-                        <LeaveRoom host session={session} home={home} dismiss={dismiss} />
-                        <ManageRoom
-                          room={room}
-                          session={session}
-                          update={update}
-                          home={home}
-                          dismiss={dismiss}
-                        />
-                      </>
-                    ) : (
-                      <>
-                        <button onClick={home}>На главную</button>
-                        <LeaveRoom session={session} home={home} dismiss={dismiss} />
-                      </>
-                    )}
-                  </div>
-                </details>
+          </>
+        )}
+        <div className={styles.tools + " " + actions.controls} data-playing={!lobby}>
+          {!lobby && (
+            <strong>
+              Игра №{room.game.matchNumber} · {room.code}
+            </strong>
+          )}
+          {lobby && <InvitePlayer code={code} />}
+          <details ref={menu} className={actions.menu}>
+            <summary aria-label="Меню комнаты">
+              <svg
+                width="20"
+                height="20"
+                aria-hidden="true"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+              >
+                <path d="M2 5h16M2 10h16M2 15h16" />
+              </svg>
+            </summary>
+            <div className={actions.panel}>
+              <GameMenu key={room.game.phase} table={table} dismiss={dismiss} />
+              {table.host ? (
+                !active && (
+                  <>
+                    <LeaveRoom host session={session} home={home} dismiss={dismiss} />
+                    <ManageRoom
+                      room={room}
+                      session={session}
+                      update={update}
+                      home={home}
+                      dismiss={dismiss}
+                    />
+                  </>
+                )
+              ) : (
+                <>
+                  <button onClick={home}>На главную</button>
+                  <LeaveRoom session={session} home={home} dismiss={dismiss} />
+                </>
               )}
             </div>
-          </div>
-          {session && room.hostId === room.selfId && !!room.pendingReturns?.length && (
-            <ReviewReturns requests={room.pendingReturns} session={session} update={update} />
-          )}
-          <div aria-live="polite">
-            <strong>Игроки · {room.members.length}</strong>
-            <ul>
-              {room.members.map(({ id, name }) => (
-                <li className={styles.reveal} key={id}>
-                  <span>{name}</span>
-                  {id === room.hostId ? (
-                    <small>Ведущий</small>
-                  ) : (
-                    room.selfId === room.hostId && (
-                      <button
-                        className={styles.manage}
-                        aria-label={"Управление игроком " + name}
-                        onClick={() => select(id)}
-                      >
-                        <svg
-                          aria-hidden="true"
-                          width="18"
-                          height="4"
-                          viewBox="0 0 18 4"
-                          fill="currentColor"
-                        >
-                          <circle cx="2" cy="2" r="1.5" />
-                          <circle cx="9" cy="2" r="1.5" />
-                          <circle cx="16" cy="2" r="1.5" />
-                        </svg>
-                      </button>
-                    )
-                  )}
-                </li>
-              ))}
-            </ul>
-          </div>
+          </details>
+        </div>
+      </div>
+      {session && room.hostId === room.selfId && !!room.pendingReturns?.length && (
+        <ReviewReturns requests={room.pendingReturns} session={session} update={update} />
+      )}
+
+      {lobby ? (
+        <>
+          <LobbyCards table={table} />
+          <Members room={room} update={update} />
         </>
+      ) : (
+        <GameTable table={table} />
       )}
-      {player && (
-        <ModerationDialog
-          player={player}
-          code={code}
-          onChange={update}
-          onClose={() => select("")}
-        />
-      )}
-      {!room && <button onClick={home}>На главную</button>}
-    </div>
+    </>
   );
 }

@@ -1,48 +1,49 @@
-mod game;
+use game_api::v1::{
+    HealthRequest, HealthResponse, MatchState, ResolveRequest,
+    game_engine_server::{GameEngine, GameEngineServer},
+};
+use tonic::{Request, Response, Status, transport::Server};
 
-use std::{env, error::Error, net::SocketAddr};
+struct Engine;
 
-use game::Game;
-use game_api::v1::game_service_server::GameServiceServer;
-use tonic::transport::Server;
+#[tonic::async_trait]
+impl GameEngine for Engine {
+    async fn resolve(
+        &self,
+        request: Request<ResolveRequest>,
+    ) -> Result<Response<MatchState>, Status> {
+        game_service::resolve(request.into_inner()).map(Response::new)
+    }
 
-const DEFAULT_ADDRESS: &str = "127.0.0.1:50051";
+    async fn get_health(
+        &self,
+        _request: Request<HealthRequest>,
+    ) -> Result<Response<HealthResponse>, Status> {
+        Ok(Response::new(HealthResponse { ready: true }))
+    }
+}
 
 #[tokio::main]
-async fn main() -> Result<(), Box<dyn Error>> {
-    let address: SocketAddr = match env::var("GAME_SERVICE_ADDR") {
-        Ok(value) => value.parse()?,
-        Err(env::VarError::NotPresent) => DEFAULT_ADDRESS.parse()?,
-        Err(error) => return Err(error.into()),
-    };
-
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let address = std::env::var("GAME_SERVICE_ADDR")
+        .unwrap_or_else(|_| "127.0.0.1:50052".into())
+        .parse()?;
     println!("starting game-service on {address}");
     Server::builder()
-        .add_service(GameServiceServer::new(Game::default()))
-        .serve_with_shutdown(address, shutdown_signal())
+        .add_service(GameEngineServer::new(Engine))
+        .serve_with_shutdown(address, shutdown())
         .await?;
-
     Ok(())
 }
 
-async fn shutdown_signal() {
-    if let Err(error) = wait_for_shutdown().await {
-        eprintln!("could not listen for a shutdown signal: {error}");
-    }
-}
-
-async fn wait_for_shutdown() -> std::io::Result<()> {
+async fn shutdown() {
     #[cfg(unix)]
+    if let Ok(mut term) = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
     {
-        use tokio::signal::unix::{SignalKind, signal};
-
-        let mut terminate = signal(SignalKind::terminate())?;
         tokio::select! {
-            result = tokio::signal::ctrl_c() => result,
-            _ = terminate.recv() => Ok(()),
+            _=term.recv()=>return,
+            _=tokio::signal::ctrl_c()=>return,
         }
     }
-
-    #[cfg(not(unix))]
-    tokio::signal::ctrl_c().await
+    let _ = tokio::signal::ctrl_c().await;
 }

@@ -3,10 +3,11 @@ use game_api::v1::{
     Access, Decision, LeaveDraft, PendingReturn, Player, RequestReturnRequest, ReturnState,
     ReturnStatus,
 };
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::collections::VecDeque;
-use std::time::{Instant, SystemTime, UNIX_EPOCH};
+use std::time::{SystemTime, UNIX_EPOCH};
 use tonic::Status;
 
 fn digest(code: &str) -> [u8; 32] {
@@ -25,13 +26,15 @@ fn generate() -> Result<String, Status> {
     Ok(value)
 }
 
-#[derive(Default)]
+#[derive(Default, Clone, Serialize, Deserialize)]
 pub(super) struct Recovery {
     drafts: HashMap<String, (String, LeaveDraft)>,
     exits: HashMap<String, Exit>,
-    attempts: VecDeque<(Instant, String)>,
+    attempts: VecDeque<(SystemTime, String)>,
 }
+#[derive(Clone, Serialize, Deserialize)]
 struct Exit {
+    player_id: String,
     name: String,
     application: Option<Application>,
     digest: [u8; 32],
@@ -80,6 +83,7 @@ impl Recovery {
         self.exits.insert(
             member.browser.clone(),
             Exit {
+                player_id: member.player.id.clone(),
                 name: member.player.name.clone(),
                 application: None,
                 digest: digest(&draft.recovery_code),
@@ -100,7 +104,9 @@ impl Recovery {
     }
 }
 
+#[derive(Clone, Serialize, Deserialize)]
 pub(super) struct Application {
+    player_id: String,
     pub public: PendingReturn,
     browser: String,
     request_id: String,
@@ -127,7 +133,7 @@ impl Recovery {
         while self
             .attempts
             .front()
-            .is_some_and(|(at, _)| at.elapsed().as_secs() >= 60)
+            .is_some_and(|(at, _)| at.elapsed().unwrap_or_default().as_secs() >= 60)
         {
             self.attempts.pop_front();
         }
@@ -136,7 +142,7 @@ impl Recovery {
         {
             return Err(Status::resource_exhausted("TOO_MANY_ATTEMPTS"));
         }
-        self.attempts.push_back((Instant::now(), browser.into()));
+        self.attempts.push_back((SystemTime::now(), browser.into()));
         Ok(())
     }
 
@@ -147,11 +153,13 @@ impl Recovery {
         secret: &str,
         access: Access,
         taken: bool,
+        admitted: impl Fn(&str) -> bool,
     ) -> Result<ReturnStatus, Status> {
         let normalized = input.name.trim().to_lowercase();
         let hash = digest(&input.recovery_code);
         let matches = |source: &str, exit: &Exit| {
-            exit.name.to_lowercase() == normalized
+            admitted(&exit.player_id)
+                && exit.name.to_lowercase() == normalized
                 && if input.recovery_code.is_empty() {
                     source == browser
                 } else {
@@ -183,6 +191,7 @@ impl Recovery {
             return Err(Status::already_exists("RETURN_EXISTS"));
         }
         let application = Application {
+            player_id: exit.player_id.clone(),
             public: PendingReturn {
                 id: super::random_id()?,
                 name: exit.name.clone(),
@@ -250,11 +259,11 @@ impl Recovery {
         Ok(())
     }
 
-    pub fn authorize(&self, id: &str, member: &Member, secret: &str) -> Result<(), Status> {
+    pub fn authorize(&self, id: &str, member: &Member, secret: &str) -> Result<String, Status> {
         let a = self.lookup(id, &member.browser, secret)?;
         if a.state != ReturnState::Approved || secret == member.token {
             return Err(denied());
         }
-        Ok(())
+        Ok(a.player_id.clone())
     }
 }

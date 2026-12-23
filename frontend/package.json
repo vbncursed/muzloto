@@ -6,6 +6,7 @@
     "dev": "vite",
     "build": "yarn typecheck && vite build",
     "preview": "vite preview",
+    "test": "node --test src/entities/room/tests/*.test.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "oxlint --deny-warnings",
     "format": "oxfmt",

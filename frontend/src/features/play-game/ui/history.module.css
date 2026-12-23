@@ -1,0 +1,45 @@
+.history {
+  text-align: left;
+  font-size: 14px;
+  max-height: 60svh;
+  overflow: auto;
+  color: #d5e0ec;
+  line-height: 1.55;
+}
+.history table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 12px;
+}
+.history th {
+  color: var(--pine);
+  font-weight: 700;
+}
+.history td,
+.history th {
+  padding: 7px 4px;
+}
+.history th:not(:first-child),
+.history td:not(:first-child) {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  width: 1%;
+  padding-left: 12px;
+}
+.history td:last-child {
+  color: #efc581;
+}
+.history tr,
+.history > details {
+  border-bottom: 1px solid #354960;
+}
+.history summary {
+  font-weight: 700;
+  color: var(--pine);
+  cursor: pointer;
+  padding: 12px 0;
+}
+.history details > div {
+  padding-bottom: 6px;
+}

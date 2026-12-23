@@ -218,25 +218,6 @@
   display: inline-block;
   animation: unfold 0.5s both;
 }
-.ticket ul {
-  list-style: none;
-  padding: 0;
-  margin: 8px 0 0;
-}
-.ticket ul > li {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 47px;
-  border-top: 1px solid #354960;
-}
-.ticket ul > li span {
-  overflow-wrap: anywhere;
-}
-.ticket small {
-  margin-left: auto;
-  color: var(--pine);
-}
 .reveal {
   animation: rise 0.4s both;
 }
@@ -287,48 +268,29 @@
     transition: none !important;
   }
 }
-.ticket .manage {
-  display: grid;
-  place-items: center;
-  margin-left: auto;
-  flex: 0 0 46px;
-  padding: 0;
-  color: #9aafc4;
-  transition:
-    color 0.15s,
-    background-color 0.15s,
-    transform 0.15s;
-}
-.ticket .manage:active,
-.ticket .manage:focus-visible {
-  color: var(--pine);
-  background-color: #98daca12;
-}
-@media (hover: hover) and (pointer: fine) {
-  .ticket .manage:hover {
-    color: var(--pine);
-    background-color: #98daca12;
-  }
-}
-.tools {
-  display: flex;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 12px;
-}
-.ticket .tools > button {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  min-width: 156px;
-  padding: 0 12px;
-  font-size: clamp(13px, 3.7vw, 15px);
-  background: #236357;
-  color: white;
-}
 .back {
   display: block;
   margin: 0 auto 20px;
+}
+.tools[data-playing="true"] {
+  margin-top: 0;
+  justify-content: space-between;
+  align-items: center;
+  text-align: left;
+  color: var(--pine);
+}
+.ticket:has([data-playing="true"]) .body {
+  gap: 10px;
+  padding-top: 10px;
+}
+.ticket:has([data-playing="true"]) header {
+  display: none;
+}
+@media (max-width: 700px) {
+  .desktop:has(.tools) {
+    padding-top: min(28vw, 15svh);
+  }
+  .desktop:has(.tools[data-playing="true"]) {
+    padding-top: min(22vw, 9svh);
+  }
 }

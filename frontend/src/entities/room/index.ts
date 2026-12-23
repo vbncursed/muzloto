@@ -21,3 +21,5 @@ export { watchSession } from "./session";
 export { type Access, type PendingReturn } from "./api";
 export * from "./lifecycle";
 export * from "./returns";
+export * from "./game";
+export * from "./rules";

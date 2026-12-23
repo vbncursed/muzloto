@@ -1,0 +1,110 @@
+.table,
+.player {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.target {
+  color: #efc581;
+  font-size: 14px;
+  font-weight: 800;
+  text-align: center;
+}
+.track {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  min-height: 84px;
+  overflow-wrap: anywhere;
+  font-size: 18px;
+}
+.number {
+  display: grid;
+  place-items: center;
+  flex: 0 0 clamp(72px, 22vw, 94px);
+  aspect-ratio: 1;
+  background: #ffdfbd;
+  color: #552739;
+  font:
+    800 clamp(32px, 10vw, 44px)/1 "Manrope Variable",
+    sans-serif;
+  border: 5px solid #ff868b;
+  border-radius: 50%;
+  box-shadow:
+    inset 0 0 0 4px #ffdfbd,
+    inset 0 0 0 5px #c34e56,
+    0 4px #813a4a;
+  animation: drop 0.4s cubic-bezier(0.18, 0.84, 0.24, 1.14) both;
+}
+@keyframes drop {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) rotate(-35deg) scale(0.8);
+  }
+}
+.artist,
+.count {
+  font-size: 14px;
+  color: #c6d7e8;
+  margin-top: 3px;
+}
+.count {
+  color: var(--pine);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.timeline,
+.options,
+.caption {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+.timeline {
+  color: #c6d7e8;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.timeline progress {
+  accent-color: var(--pine);
+  height: 7px;
+  flex: 1;
+  min-width: 0;
+}
+.options button {
+  flex: 1;
+  background: #203952;
+  font-size: 14px;
+}
+.caption {
+  margin-bottom: 10px;
+}
+.caption span {
+  font-size: 14px;
+  color: var(--pine);
+}
+.draws {
+  border-top: 1px dashed #395169;
+}
+.draws summary {
+  padding-block: 14px;
+  color: var(--pine);
+  font-weight: 700;
+  font-size: 14px;
+  cursor: pointer;
+}
+.draws > div {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+}
+.draws b {
+  text-align: center;
+  padding-block: 6px;
+  background: #203952;
+  border-radius: 8px;
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+}
