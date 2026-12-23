@@ -199,3 +199,39 @@ mod handoff;
 mod leave;
 mod postgres;
 mod returns;
+
+#[tokio::test]
+async fn session_replay_requires_unchanged_join_details() {
+    let game = Game::default();
+    let room = create(&game).await;
+    join(&game, &room, 2, 2, "Юля").await.unwrap();
+    let other = game
+        .create_room(request(
+            CreateRoomRequest {
+                name: "Маша".into(),
+                request_id: "new".into(),
+            },
+            3,
+            3,
+        ))
+        .await
+        .unwrap()
+        .into_inner();
+    for (browser, id, name, return_id, code) in [
+        (4, "2", "Юля", "", &room.code),
+        (2, "3", "Юля", "", &room.code),
+        (2, "2", "Катя", "", &room.code),
+        (2, "2", "Юля", "changed", &room.code),
+        (2, "2", "Юля", "", &other.code),
+    ] {
+        let join = JoinRoomRequest {
+            code: code.clone(),
+            name: name.into(),
+            request_id: id.into(),
+            return_id: return_id.into(),
+            ..Default::default()
+        };
+        let err = game.join_room(request(join, browser, 2)).await.unwrap_err();
+        assert_eq!(err.message(), "Session already used");
+    }
+}

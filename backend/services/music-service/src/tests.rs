@@ -73,6 +73,8 @@ async fn verifies_each_list_and_restricts_audio_reads() {
     fs::write(&path, []).unwrap();
     assert!(list().await.unwrap().into_inner().tracks.is_empty());
     assert!(clip(90).await.is_err());
+    fs::File::create(&path).unwrap().set_len(3_000_000).unwrap();
+    assert_eq!(clip(90).await.unwrap().into_inner().data.len(), 3_000_000);
     fs::File::create(&path).unwrap().set_len(3_000_001).unwrap();
     assert!(list().await.unwrap().into_inner().tracks.is_empty());
     assert!(clip(90).await.is_err());
@@ -85,6 +87,15 @@ async fn verifies_each_list_and_restricts_audio_reads() {
 #[ignore = "requires an isolated PostgreSQL database in TEST_DATABASE_URL"]
 async fn postgres_catalogue_import_and_replacement() {
     let url = std::env::var("TEST_DATABASE_URL").unwrap();
+    let busy = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let error = run(
+        Ok(busy.local_addr().unwrap().to_string()),
+        url.clone(),
+        "not-a-playlist".into(),
+    )
+    .await
+    .unwrap_err();
+    assert!(error.is::<tonic::transport::Error>());
     let mut tracks = playlist::validate(entries()).unwrap();
     assert_eq!(
         database::import(&url, tracks.clone()).await.unwrap(),
@@ -96,4 +107,12 @@ async fn postgres_catalogue_import_and_replacement() {
         database::import(&url, tracks.clone()).await.unwrap(),
         tracks
     );
+}
+
+#[tokio::test]
+async fn rejects_clip_that_changed_length_after_metadata_check() {
+    let source = b"abc".as_slice();
+    assert!(read_exact_clip(source, 2).await.is_err());
+    assert!(read_exact_clip(source, 4).await.is_err());
+    assert_eq!(read_exact_clip(source, 3).await.unwrap(), source);
 }

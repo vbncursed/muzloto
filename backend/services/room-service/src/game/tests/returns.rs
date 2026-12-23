@@ -229,3 +229,23 @@ async fn choosing_a_fresh_membership_retires_the_old_recovery_code() {
         "RETURN_DENIED"
     );
 }
+
+#[tokio::test]
+async fn retries_require_same_browser_request_and_identity() {
+    let (game, room, code) = setup().await;
+    ask(&game, &room, 3, &code).await.unwrap();
+    for (browser, id, name) in [(4, "r3", "Саша"), (3, "r4", "Саша"), (3, "r3", "Лиза")]
+    {
+        let input = RequestReturnRequest {
+            code: room.code.clone(),
+            request_id: id.into(),
+            name: name.into(),
+            recovery_code: code.clone(),
+        };
+        let error = game
+            .request_return(request(input, browser, 103))
+            .await
+            .unwrap_err();
+        assert_eq!(error.message(), "RETURN_DENIED");
+    }
+}

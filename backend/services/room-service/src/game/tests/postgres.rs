@@ -19,7 +19,22 @@ async fn play(game: &Game, room: &Room, token: u64, action: &str, card: u32) -> 
 #[ignore = "requires an isolated PostgreSQL database in TEST_DATABASE_URL"]
 async fn postgres_restart_rollback_and_concurrent_writes() {
     let url = std::env::var("TEST_DATABASE_URL").unwrap();
-    let first = Game::connect(url.clone()).await.unwrap();
+    let busy = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let error = crate::run(Ok(busy.local_addr().unwrap().to_string()), url.clone())
+        .await
+        .unwrap_err();
+    assert!(error.is::<tonic::transport::Error>());
+    let first = crate::start(url.clone(), std::time::Duration::from_secs(5))
+        .await
+        .unwrap();
+    assert!(
+        first
+            .get_health(Request::new(HealthRequest {}))
+            .await
+            .unwrap()
+            .into_inner()
+            .ready
+    );
     let second = Game::connect(url.clone()).await.unwrap();
     let host = getrandom::u64().unwrap();
     let create = || {
@@ -71,6 +86,27 @@ async fn postgres_restart_rollback_and_concurrent_writes() {
     let picked = play(&first, &joined, a, "CARD", 1).await;
     let ready = play(&second, &picked, b, "CARD", 40).await;
     let started = play(&first, &ready, host, "START", 0).await;
+    let clip = |token, number| {
+        request(
+            ClipRequest {
+                code: lobby.code.clone(),
+                number,
+            },
+            token,
+            token,
+        )
+    };
+    let number = started
+        .game
+        .as_ref()
+        .unwrap()
+        .next_track
+        .as_ref()
+        .unwrap()
+        .number;
+    assert!(first.get_clip(clip(a, number)).await.is_err());
+    assert!(first.get_clip(clip(host, 0)).await.is_err());
+    assert!(first.get_clip(clip(host, number)).await.is_ok());
     let drawn = play(&second, &started, host, "DRAW", 0).await;
     drop(first);
     drop(second);

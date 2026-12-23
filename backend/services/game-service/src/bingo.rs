@@ -15,21 +15,26 @@ fn invalid_phase() -> Status {
     Status::failed_precondition("INVALID_PHASE")
 }
 
+// Only accept whole groups of equal size before taking the remainder.
+pub(super) fn uniform_index(sample: u32, size: u32) -> Option<usize> {
+    let limit = u32::MAX - u32::MAX % size;
+    (sample < limit).then_some((sample % size) as usize)
+}
+
 fn shuffled_tracks(mut tracks: Vec<Track>) -> Result<Vec<Track>, Status> {
     tracks.sort_unstable_by_key(|t| t.number);
     if tracks.iter().map(|t| t.number).ne(1..=90) {
         return Err(Status::failed_precondition("MUSIC_MISSING"));
     }
     for size in (2..=90_u32).rev() {
-        let limit = u32::MAX - u32::MAX % size;
         let index = loop {
             let random =
                 getrandom::u32().map_err(|_| Status::internal("Random source unavailable"))?;
-            if random < limit {
-                break random % size;
+            if let Some(index) = uniform_index(random, size) {
+                break index;
             }
         };
-        tracks.swap((size - 1) as usize, index as usize);
+        tracks.swap((size - 1) as usize, index);
     }
     Ok(tracks)
 }
@@ -61,19 +66,31 @@ pub fn choose(state: &mut MatchState, id: &str, card: u32) -> Result<(), Status>
 pub fn control(state: &mut MatchState, action: &str, tracks: Vec<Track>) -> Result<(), Status> {
     match (state.phase.as_str(), action) {
         ("LOBBY", "START") => start(state, tracks)?,
+        ("FINISHED", "RESET") => reset(state),
+        ("PLAYING" | "PAUSED" | "ROUND_OVER", "FINISH") => finish(state, true),
+        ("ROUND_OVER", "ADVANCE") => advance(state)?,
+        _ => playback(state, action)?,
+    }
+    Ok(())
+}
+
+fn playback(state: &mut MatchState, action: &str) -> Result<(), Status> {
+    match (state.phase.as_str(), action) {
         ("PLAYING", "DRAW") => draw(state)?,
         ("PLAYING", "PAUSE") => state.phase = "PAUSED".into(),
         ("PAUSED", "RESUME") => state.phase = "PLAYING".into(),
-        ("ROUND_OVER", "ADVANCE") if (1..=2).contains(&state.round) => {
-            state.round += 1;
-            state.phase = "PLAYING".into();
-            evaluate(state)?;
-        }
-        ("FINISHED", "RESET") => reset(state),
-        ("PLAYING" | "PAUSED" | "ROUND_OVER", "FINISH") => finish(state, true),
         _ => return Err(invalid_phase()),
     }
     Ok(())
+}
+
+fn advance(state: &mut MatchState) -> Result<(), Status> {
+    if !(1..=2).contains(&state.round) {
+        return Err(invalid_phase());
+    }
+    state.round += 1;
+    state.phase = "PLAYING".into();
+    evaluate(state)
 }
 
 fn ready(seats: &[Seat]) -> bool {

@@ -22,6 +22,28 @@ fn replay(state: &MatchState, actor: &str, command: &PlayRequest) -> Result<bool
     Ok(false)
 }
 
+fn validate(actor: &str, command: &PlayRequest) -> Result<(), Status> {
+    if actor.is_empty() || !(1..=64).contains(&command.request_id.len()) {
+        return Err(Status::invalid_argument("Invalid actor or request ID"));
+    }
+    Ok(())
+}
+
+fn dispatch(
+    state: &mut MatchState,
+    actor: &str,
+    host: bool,
+    command: &PlayRequest,
+    tracks: Vec<game_api::v1::Track>,
+) -> Result<(), Status> {
+    match command.action.as_str() {
+        "CARD" if host => Err(Status::permission_denied("PLAYER_ONLY")),
+        "CARD" => bingo::choose(state, actor, command.card),
+        _ if !host => Err(Status::permission_denied("HOST_ONLY")),
+        action => bingo::control(state, action, tracks),
+    }
+}
+
 /// Resolve a single command. The room service authenticates the actor and
 /// commits the returned state in the same transaction as admission changes.
 pub fn resolve(input: ResolveRequest) -> Result<MatchState, Status> {
@@ -31,21 +53,20 @@ pub fn resolve(input: ResolveRequest) -> Result<MatchState, Status> {
     let command = input
         .command
         .ok_or_else(|| Status::invalid_argument("Missing command"))?;
-    if input.player_id.is_empty() || !(1..=64).contains(&command.request_id.len()) {
-        return Err(Status::invalid_argument("Invalid actor or request ID"));
-    }
+    validate(&input.player_id, &command)?;
     if replay(&state, &input.player_id, &command)? {
         return Ok(state);
     }
     if state.phase.is_empty() {
         state.phase = "LOBBY".into();
     }
-    match command.action.as_str() {
-        "CARD" if input.host => return Err(Status::permission_denied("PLAYER_ONLY")),
-        "CARD" => bingo::choose(&mut state, &input.player_id, command.card)?,
-        _ if !input.host => return Err(Status::permission_denied("HOST_ONLY")),
-        action => bingo::control(&mut state, action, input.tracks)?,
-    }
+    dispatch(
+        &mut state,
+        &input.player_id,
+        input.host,
+        &command,
+        input.tracks,
+    )?;
     state.revision = state
         .revision
         .checked_add(1)

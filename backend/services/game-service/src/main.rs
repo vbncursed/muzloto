@@ -32,8 +32,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     Server::builder()
         .add_service(GameEngineServer::new(Engine))
         .serve_with_shutdown(address, shutdown())
-        .await?;
-    Ok(())
+        .await
+        .map_err(Into::into)
 }
 
 async fn shutdown() {
@@ -46,4 +46,18 @@ async fn shutdown() {
         }
     }
     let _ = tokio::signal::ctrl_c().await;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn engine_reports_ready() {
+        let response = Engine
+            .get_health(Request::new(HealthRequest {}))
+            .await
+            .unwrap();
+        assert!(response.into_inner().ready);
+    }
 }

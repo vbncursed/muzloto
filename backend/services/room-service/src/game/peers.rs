@@ -4,8 +4,9 @@ use tonic::Status;
 #[cfg(not(test))]
 pub use remote::{Peers, ready};
 
-#[cfg(not(test))]
 mod remote {
+    #[cfg(test)]
+    mod tests;
     use super::*;
     use game_api::v1::{
         HealthRequest, Track, game_engine_client::GameEngineClient,

@@ -64,10 +64,7 @@ async fn load(tx: &Transaction<'_>, code: &str) -> DbResult<Store> {
             &[&code],
         )
         .await?;
-    match row {
-        Some(row) => Ok(row.try_get::<_, Json<Store>>(0)?.0),
-        None => Ok(Store::default()),
-    }
+    decode(row)
 }
 
 async fn save(tx: &Transaction<'_>, code: &str, store: &Store) -> DbResult<()> {
@@ -149,14 +146,7 @@ impl Repository {
             Self::Memory(memory) => read(memory.lock().await.room(code)?),
             Self::Postgres { url, client } => {
                 let client = connection(url, client).await.map_err(unavailable)?;
-                let row = client
-                    .query_opt("SELECT snapshot FROM game_rooms WHERE code = $1", &[&code])
-                    .await
-                    .map_err(unavailable)?;
-                let mut store = match row {
-                    Some(row) => row.try_get::<_, Json<Store>>(0).map_err(unavailable)?.0,
-                    None => Store::default(),
-                };
+                let mut store = snapshot(&client, code).await.map_err(unavailable)?;
                 read(store.room(code)?)
             }
         }
@@ -202,31 +192,61 @@ impl Repository {
             Self::Postgres { url, client } => {
                 let mut client = connection(url, client).await.map_err(unavailable)?;
                 let tx = client.transaction().await.map_err(unavailable)?;
-                let digest = Sha256::digest(token).to_vec();
-                let previous = session_room(&tx, &digest).await.map_err(unavailable)?;
-                if let Some(code) = previous {
-                    let mut store = load(&tx, &code).await.map_err(unavailable)?;
-                    // A join token from a retired room can never become a new host token.
-                    store.room(&code)?;
-                    return apply(&mut store);
-                }
-                let room = if let Some(code) = target {
-                    let mut store = load(&tx, code).await.map_err(unavailable)?;
-                    let room = apply(&mut store)?;
-                    save(&tx, code, &store).await.map_err(unavailable)?;
-                    room
-                } else {
-                    allocate(&tx, apply).await?
-                };
-                tx.execute(
-                    "INSERT INTO room_sessions (token_digest, code) VALUES ($1, $2)",
-                    &[&digest, &room.code],
-                )
-                .await
-                .map_err(unavailable)?;
+                let digest = Sha256::digest(token);
+                let room = enter_session(&tx, &digest, target, apply).await?;
                 tx.commit().await.map_err(unavailable)?;
                 Ok(room)
             }
         }
+    }
+}
+
+async fn enter_session(
+    tx: &Transaction<'_>,
+    digest: &[u8],
+    target: Option<&str>,
+    apply: impl Fn(&mut Store) -> Result<Room, Status>,
+) -> Result<Room, Status> {
+    if let Some(code) = session_room(tx, digest).await.map_err(unavailable)? {
+        let mut store = load(tx, &code).await.map_err(unavailable)?;
+        // A join token from a retired room can never become a new host token.
+        store.room(&code)?;
+        return apply(&mut store);
+    }
+    let room = match target {
+        Some(code) => join(tx, code, apply).await,
+        None => allocate(tx, apply).await,
+    }?;
+    tx.execute(
+        "INSERT INTO room_sessions (token_digest, code) VALUES ($1, $2)",
+        &[&digest, &room.code],
+    )
+    .await
+    .map_err(unavailable)?;
+    Ok(room)
+}
+
+async fn join(
+    tx: &Transaction<'_>,
+    code: &str,
+    apply: impl FnOnce(&mut Store) -> Result<Room, Status>,
+) -> Result<Room, Status> {
+    let mut store = load(tx, code).await.map_err(unavailable)?;
+    let room = apply(&mut store)?;
+    save(tx, code, &store).await.map_err(unavailable)?;
+    Ok(room)
+}
+
+async fn snapshot(client: &Client, code: &str) -> DbResult<Store> {
+    let row = client
+        .query_opt("SELECT snapshot FROM game_rooms WHERE code = $1", &[&code])
+        .await?;
+    decode(row)
+}
+
+fn decode(row: Option<tokio_postgres::Row>) -> DbResult<Store> {
+    match row {
+        Some(row) => Ok(row.try_get::<_, Json<Store>>(0)?.0),
+        None => Ok(Store::default()),
     }
 }

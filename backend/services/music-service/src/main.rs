@@ -66,29 +66,49 @@ impl MusicService for Music {
             return Err(missing());
         }
         let file = tokio::fs::File::open(path).await.map_err(|_| missing())?;
-        let mut data = Vec::with_capacity(info.len() as usize);
-        file.take(playlist::MAX_BYTES + 1)
-            .read_to_end(&mut data)
-            .await
-            .map_err(|_| missing())?;
-        if data.len() as u64 != info.len() {
-            return Err(missing());
-        }
+        let data = read_exact_clip(file, info.len()).await?;
         Ok(Response::new(AudioClip { data }))
     }
 }
 
+async fn read_exact_clip(
+    source: impl tokio::io::AsyncRead + Unpin,
+    expected: u64,
+) -> Result<Vec<u8>, Status> {
+    let mut data = Vec::with_capacity(expected as usize);
+    // One extra byte detects growth between the metadata check and the read.
+    source
+        .take(expected + 1)
+        .read_to_end(&mut data)
+        .await
+        .map_err(|_| Status::not_found("MUSIC_MISSING"))?;
+    if data.len() as u64 != expected {
+        return Err(Status::not_found("MUSIC_MISSING"));
+    }
+    Ok(data)
+}
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {
-    let address = env::var("MUSIC_SERVICE_ADDR")
-        .unwrap_or_else(|_| "127.0.0.1:50053".into())
-        .parse()?;
-    let dir = PathBuf::from(env::var("MEDIA_DIR").unwrap_or_else(|_| "../media".into()));
+    run(
+        env::var("MUSIC_SERVICE_ADDR"),
+        env::var("DATABASE_URL")?,
+        PathBuf::from(env::var("MEDIA_DIR").unwrap_or_else(|_| "../media".into())),
+    )
+    .await
+}
+
+async fn run(
+    bind: Result<String, env::VarError>,
+    url: String,
+    dir: PathBuf,
+) -> Result<(), Box<dyn Error>> {
+    let address = bind.unwrap_or_else(|_| "127.0.0.1:50053".into()).parse()?;
     let entries = playlist::load(&dir).unwrap_or_else(|error| {
         eprintln!("Cannot load playlist in {}: {error}", dir.display());
         Vec::new()
     });
-    let tracks = database::import(&env::var("DATABASE_URL")?, entries).await?;
+    let tracks = database::import(&url, entries).await?;
     println!(
         "music-service listening on {address}, {} tracks in catalogue",
         tracks.len()

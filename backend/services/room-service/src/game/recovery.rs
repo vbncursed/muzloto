@@ -166,14 +166,14 @@ impl Recovery {
                     exit.digest == hash
                 }
         };
-        if let Some((source, exit)) = self.exits.iter().find(|(_, exit)| {
-            exit.application
-                .as_ref()
-                .is_some_and(|a| a.secret == secret)
-        }) {
-            let a = exit.application.as_ref().ok_or_else(denied)?;
-            if a.request_id == input.request_id && a.browser == browser && matches(source, exit) {
-                return Ok(a.status(taken));
+        if let Some((source, exit, application)) = self.replay(secret) {
+            if (
+                application.request_id.as_str(),
+                application.browser.as_str(),
+            ) == (input.request_id.as_str(), browser)
+                && matches(source, exit)
+            {
+                return Ok(application.status(taken));
             }
             return Err(denied());
         }
@@ -183,35 +183,14 @@ impl Recovery {
             .iter_mut()
             .find(|(source, e)| matches(source, e))
             .ok_or_else(denied)?;
-        if exit
-            .application
-            .as_ref()
-            .is_some_and(|a| a.state != ReturnState::Declined)
-        {
-            return Err(Status::already_exists("RETURN_EXISTS"));
-        }
-        let application = Application {
-            player_id: exit.player_id.clone(),
-            public: PendingReturn {
-                id: super::random_id()?,
-                name: exit.name.clone(),
-                created_at: SystemTime::now()
-                    .duration_since(UNIX_EPOCH)
-                    .unwrap_or_default()
-                    .as_millis() as i64,
-            },
-            browser: browser.into(),
-            secret: secret.into(),
-            request_id: input.request_id.clone(),
-            state: if access == Access::Closed {
-                ReturnState::Pending
-            } else {
-                ReturnState::Approved
-            },
-        };
-        let status = application.status(taken);
-        exit.application = Some(application);
-        Ok(status)
+        exit.apply(input, browser, secret, access, taken)
+    }
+
+    fn replay(&self, secret: &str) -> Option<(&str, &Exit, &Application)> {
+        self.exits.iter().find_map(|(source, exit)| {
+            let application = exit.application.as_ref()?;
+            (application.secret == secret).then_some((source.as_str(), exit, application))
+        })
     }
 
     pub fn pending(&self) -> Vec<PendingReturn> {
@@ -265,5 +244,46 @@ impl Recovery {
             return Err(denied());
         }
         Ok(a.player_id.clone())
+    }
+}
+
+impl Exit {
+    fn apply(
+        &mut self,
+        input: &RequestReturnRequest,
+        browser: &str,
+        secret: &str,
+        access: Access,
+        taken: bool,
+    ) -> Result<ReturnStatus, Status> {
+        if self
+            .application
+            .as_ref()
+            .is_some_and(|a| a.state != ReturnState::Declined)
+        {
+            return Err(Status::already_exists("RETURN_EXISTS"));
+        }
+        let application = Application {
+            player_id: self.player_id.clone(),
+            public: PendingReturn {
+                id: super::random_id()?,
+                name: self.name.clone(),
+                created_at: SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .unwrap_or_default()
+                    .as_millis() as i64,
+            },
+            browser: browser.into(),
+            secret: secret.into(),
+            request_id: input.request_id.clone(),
+            state: if access == Access::Closed {
+                ReturnState::Pending
+            } else {
+                ReturnState::Approved
+            },
+        };
+        let status = application.status(taken);
+        self.application = Some(application);
+        Ok(status)
     }
 }

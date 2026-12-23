@@ -228,3 +228,32 @@ fn restored_state_must_have_a_valid_round_and_cards() {
     invalid.seats[1].card = 0;
     assert!(play(&invalid, "ADVANCE").is_err());
 }
+
+#[test]
+fn shuffle_rejects_the_partial_range_to_keep_indices_equiprobable() {
+    // For 90 tracks, u32 contains 47,721,858 complete groups and 76 extra values.
+    let boundary = 4_294_967_220_u32;
+    assert_eq!(super::bingo::uniform_index(boundary - 1, 90), Some(89));
+    assert_eq!(super::bingo::uniform_index(boundary, 90), None);
+    assert_eq!(super::bingo::uniform_index(u32::MAX, 90), None);
+    assert_eq!(super::bingo::uniform_index(91, 90), Some(1));
+}
+
+#[test]
+fn role_and_phase_checks_apply_to_every_playback_command() {
+    let waiting = lobby();
+    for action in [
+        "DRAW", "PAUSE", "RESUME", "ADVANCE", "FINISH", "RESET", "UNKNOWN",
+    ] {
+        assert_eq!(
+            play(&waiting, action).unwrap_err().message(),
+            "INVALID_PHASE"
+        );
+    }
+    let playing = play(&waiting, "START").unwrap();
+    assert!(play(&playing, "RESUME").is_err());
+    let paused = play(&playing, "PAUSE").unwrap();
+    assert!(play(&paused, "PAUSE").is_err());
+    assert!(play(&paused, "ADVANCE").is_err());
+    assert!(play(&paused, "FINISH").unwrap().history[0].aborted);
+}
