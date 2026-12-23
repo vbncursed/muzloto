@@ -41,6 +41,9 @@ service GameService {
   rpc DecideReturn(DecideReturnRequest) returns (Room) {
     option (google.api.http) = {post: "/api/v1/rooms/{code}/returns/{id}/decision" body: "*"};
   }
+  rpc EndRoom(EndRoomRequest) returns (CommandResult) {
+    option (google.api.http) = {post: "/api/v1/rooms/{code}/end" body: "*"};
+  }
   rpc GetHealth(HealthRequest) returns (HealthResponse) {
     option (google.api.http) = {get: "/api/v1/game/health"};
   }
@@ -174,4 +177,9 @@ message DecideReturnRequest {
   string id = 2;
   string request_id = 3;
   Decision decision = 4;
+}
+
+message EndRoomRequest {
+  string code = 1;
+  string request_id = 2;
 }

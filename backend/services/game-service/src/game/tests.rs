@@ -193,5 +193,6 @@ async fn moderation_rejoin() {
     join(&game, &other, 2, 6, "Саша").await.unwrap();
 }
 mod access;
+mod end;
 mod leave;
 mod returns;
