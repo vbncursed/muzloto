@@ -1,7 +1,11 @@
 use super::room::Member;
-use game_api::v1::LeaveDraft;
+use game_api::v1::{
+    Access, Decision, LeaveDraft, PendingReturn, RequestReturnRequest, ReturnState, ReturnStatus,
+};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
+use std::collections::VecDeque;
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use tonic::Status;
 
 fn digest(code: &str) -> [u8; 32] {
@@ -24,9 +28,11 @@ fn generate() -> Result<String, Status> {
 pub(super) struct Recovery {
     drafts: HashMap<String, (String, LeaveDraft)>,
     exits: HashMap<String, Exit>,
+    attempts: VecDeque<(Instant, String)>,
 }
 struct Exit {
     name: String,
+    application: Option<Application>,
     digest: [u8; 32],
 }
 
@@ -61,6 +67,7 @@ impl Recovery {
             member.browser.clone(),
             Exit {
                 name: member.player.name.clone(),
+                application: None,
                 digest: digest(&draft.recovery_code),
             },
         );
@@ -69,6 +76,171 @@ impl Recovery {
     }
     pub fn discard(&mut self, browser: &str) {
         self.drafts.remove(browser);
-        self.exits.remove(browser);
+        self.exits.retain(|source, exit| {
+            source != browser
+                && !exit
+                    .application
+                    .as_ref()
+                    .is_some_and(|a| a.browser == browser && a.state == ReturnState::Approved)
+        });
+    }
+}
+
+pub(super) struct Application {
+    pub public: PendingReturn,
+    browser: String,
+    request_id: String,
+    secret: String,
+    state: ReturnState,
+}
+
+impl Application {
+    pub fn status(&self, name_taken: bool) -> ReturnStatus {
+        ReturnStatus {
+            id: self.public.id.clone(),
+            state: self.state as i32,
+            name_taken,
+        }
+    }
+}
+
+fn denied() -> Status {
+    Status::permission_denied("RETURN_DENIED")
+}
+
+impl Recovery {
+    fn limit(&mut self, browser: &str) -> Result<(), Status> {
+        while self
+            .attempts
+            .front()
+            .is_some_and(|(at, _)| at.elapsed().as_secs() >= 60)
+        {
+            self.attempts.pop_front();
+        }
+        if self.attempts.len() >= 60
+            || self.attempts.iter().filter(|(_, b)| b == browser).count() >= 6
+        {
+            return Err(Status::resource_exhausted("TOO_MANY_ATTEMPTS"));
+        }
+        self.attempts.push_back((Instant::now(), browser.into()));
+        Ok(())
+    }
+
+    pub fn request(
+        &mut self,
+        input: &RequestReturnRequest,
+        browser: &str,
+        secret: &str,
+        access: Access,
+        taken: bool,
+    ) -> Result<ReturnStatus, Status> {
+        let normalized = input.name.trim().to_lowercase();
+        let hash = digest(&input.recovery_code);
+        let matches = |source: &str, exit: &Exit| {
+            exit.name.to_lowercase() == normalized
+                && if input.recovery_code.is_empty() {
+                    source == browser
+                } else {
+                    exit.digest == hash
+                }
+        };
+        if let Some((source, exit)) = self.exits.iter().find(|(_, exit)| {
+            exit.application
+                .as_ref()
+                .is_some_and(|a| a.secret == secret)
+        }) {
+            let a = exit.application.as_ref().ok_or_else(denied)?;
+            if a.request_id == input.request_id && a.browser == browser && matches(source, exit) {
+                return Ok(a.status(taken));
+            }
+            return Err(denied());
+        }
+        self.limit(browser)?;
+        let (_, exit) = self
+            .exits
+            .iter_mut()
+            .find(|(source, e)| matches(source, e))
+            .ok_or_else(denied)?;
+        if exit
+            .application
+            .as_ref()
+            .is_some_and(|a| a.state != ReturnState::Declined)
+        {
+            return Err(Status::already_exists("RETURN_EXISTS"));
+        }
+        let application = Application {
+            public: PendingReturn {
+                id: super::random_id()?,
+                name: exit.name.clone(),
+                created_at: SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .unwrap_or_default()
+                    .as_millis() as i64,
+            },
+            browser: browser.into(),
+            secret: secret.into(),
+            request_id: input.request_id.clone(),
+            state: if access == Access::Closed {
+                ReturnState::Pending
+            } else {
+                ReturnState::Approved
+            },
+        };
+        let status = application.status(taken);
+        exit.application = Some(application);
+        Ok(status)
+    }
+
+    pub fn pending(&self) -> Vec<PendingReturn> {
+        let mut requests: Vec<_> = self
+            .exits
+            .values()
+            .filter_map(|exit| exit.application.as_ref())
+            .filter(|a| a.state == ReturnState::Pending)
+            .map(|a| a.public.clone())
+            .collect();
+        requests.sort_by_key(|r| r.created_at);
+        requests
+    }
+
+    pub fn reset_requests(&mut self) {
+        for exit in self.exits.values_mut() {
+            exit.application = None;
+        }
+    }
+
+    pub fn lookup(&self, id: &str, browser: &str, secret: &str) -> Result<&Application, Status> {
+        self.exits
+            .values()
+            .filter_map(|e| e.application.as_ref())
+            .find(|a| a.public.id == id && a.browser == browser && a.secret == secret)
+            .ok_or_else(|| Status::not_found("RETURN_EXPIRED"))
+    }
+
+    pub fn decide(&mut self, id: &str, decision: Decision) -> Result<(), Status> {
+        let state = match decision {
+            Decision::Approve => ReturnState::Approved,
+            Decision::Decline => ReturnState::Declined,
+            _ => return Err(Status::invalid_argument("Invalid decision")),
+        };
+        let a = self
+            .exits
+            .values_mut()
+            .filter_map(|e| e.application.as_mut())
+            .find(|a| a.public.id == id)
+            .ok_or_else(|| Status::not_found("RETURN_EXPIRED"))?;
+        if a.state != ReturnState::Pending && a.state != state {
+            return Err(Status::already_exists("RETURN_DECIDED"));
+        }
+        a.state = state;
+        Ok(())
+    }
+
+    pub fn authorize(&self, id: &str, member: &Member, secret: &str) -> Result<(), Status> {
+        let a = self.lookup(id, &member.browser, secret)?;
+        if a.state != ReturnState::Approved || secret == member.token {
+            return Err(denied());
+        }
+        Ok(())
     }
 }

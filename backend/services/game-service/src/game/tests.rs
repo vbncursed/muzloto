@@ -81,6 +81,7 @@ async fn join(
             code: room.code.clone(),
             name: name.into(),
             request_id: session.to_string(),
+            ..Default::default()
         },
         browser,
         session,
@@ -193,3 +194,4 @@ async fn moderation_rejoin() {
 }
 mod access;
 mod leave;
+mod returns;

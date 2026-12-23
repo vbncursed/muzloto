@@ -32,6 +32,15 @@ service GameService {
   rpc LeaveRoom(LeaveRoomRequest) returns (CommandResult) {
     option (google.api.http) = {post: "/api/v1/rooms/{code}/leave" body: "*"};
   }
+  rpc RequestReturn(RequestReturnRequest) returns (ReturnStatus) {
+    option (google.api.http) = {post: "/api/v1/rooms/{code}/returns" body: "*"};
+  }
+  rpc GetReturnStatus(ReturnStatusRequest) returns (ReturnStatus) {
+    option (google.api.http) = {get: "/api/v1/rooms/{code}/returns/{id}"};
+  }
+  rpc DecideReturn(DecideReturnRequest) returns (Room) {
+    option (google.api.http) = {post: "/api/v1/rooms/{code}/returns/{id}/decision" body: "*"};
+  }
   rpc GetHealth(HealthRequest) returns (HealthResponse) {
     option (google.api.http) = {get: "/api/v1/game/health"};
   }
@@ -52,6 +61,8 @@ message JoinRoomRequest {
   string code = 1;
   string name = 2;
   string request_id = 3;
+  string return_id = 4;
+  string return_secret = 5;
 }
 
 message GetRoomRequest {
@@ -70,6 +81,7 @@ message Room {
   string host_id = 4;
   string self_id = 5;
   Access access = 6;
+  repeated PendingReturn pending_returns = 7;
 }
 
 enum Action {
@@ -118,4 +130,48 @@ message LeaveRoomRequest {
 
 message CommandResult {
   string status = 1;
+}
+
+enum ReturnState {
+  RETURN_STATE_UNSPECIFIED = 0;
+  PENDING = 1;
+  APPROVED = 2;
+  DECLINED = 3;
+}
+
+enum Decision {
+  DECISION_UNSPECIFIED = 0;
+  APPROVE = 1;
+  DECLINE = 2;
+}
+
+message RequestReturnRequest {
+  string code = 1;
+  string request_id = 2;
+  string name = 3;
+  string recovery_code = 4;
+}
+
+message ReturnStatusRequest {
+  string code = 1;
+  string id = 2;
+}
+
+message ReturnStatus {
+  string id = 1;
+  ReturnState state = 2;
+  bool name_taken = 3;
+}
+
+message PendingReturn {
+  string id = 1;
+  string name = 2;
+  int64 created_at = 3;
+}
+
+message DecideReturnRequest {
+  string code = 1;
+  string id = 2;
+  string request_id = 3;
+  Decision decision = 4;
 }

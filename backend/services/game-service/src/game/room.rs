@@ -3,7 +3,7 @@ use std::collections::{HashMap, HashSet};
 use tonic::Status;
 
 use super::recovery::Recovery;
-use game_api::v1::LeaveDraft;
+use game_api::v1::{LeaveDraft, RequestReturnRequest, ReturnStatus};
 enum Revoked {
     Blocked,
     Removed,
@@ -35,7 +35,7 @@ pub(super) struct RoomState {
     members: Vec<Member>,
     blocked: HashSet<String>,
     revoked: HashMap<String, Revoked>,
-    recovery: Recovery,
+    pub recovery: Recovery,
 }
 
 impl RoomState {
@@ -70,6 +70,9 @@ impl RoomState {
             }
         } else {
             self.access_commands.insert(id.into(), access);
+            if self.access != access {
+                self.recovery.reset_requests();
+            }
             self.access = access;
         }
         self.view(token)
@@ -137,20 +140,48 @@ impl RoomState {
         Ok(())
     }
 
-    pub fn join(&mut self, member: Member) -> Result<(), Status> {
-        if self.access == Access::Closed {
+    fn name_taken(&self, name: &str) -> bool {
+        let normalized = name.to_lowercase();
+        self.members
+            .iter()
+            .any(|m| m.player.name.to_lowercase() == normalized)
+    }
+    pub fn request_return(
+        &mut self,
+        input: &RequestReturnRequest,
+        browser: &str,
+        secret: &str,
+    ) -> Result<ReturnStatus, Status> {
+        self.allow(browser)?;
+        if self.members.iter().any(|m| m.browser == browser) {
+            return Err(Status::already_exists("ALREADY_JOINED"));
+        }
+        let name = super::player_name(&input.name)?;
+        let taken = self.name_taken(&name);
+        self.recovery
+            .request(input, browser, secret, self.access, taken)
+    }
+    pub fn return_status(
+        &self,
+        id: &str,
+        browser: &str,
+        secret: &str,
+    ) -> Result<ReturnStatus, Status> {
+        self.allow(browser)?;
+        let application = self.recovery.lookup(id, browser, secret)?;
+        Ok(application.status(self.name_taken(&application.public.name)))
+    }
+    pub fn join(&mut self, member: Member, id: &str, secret: &str) -> Result<(), Status> {
+        if !id.is_empty() {
+            self.recovery.authorize(id, &member, secret)?;
+        } else if self.access == Access::Closed {
             return Err(Status::permission_denied("JOIN_CLOSED"));
         }
-        let normalized = member.player.name.to_lowercase();
         if self.members.iter().any(|m| m.browser == member.browser) {
             return Err(Status::already_exists("ALREADY_JOINED"));
         }
-        if self
-            .members
-            .iter()
-            .any(|m| m.player.name.to_lowercase() == normalized)
-        {
-            return Err(Status::already_exists("Name taken"));
+        if self.name_taken(&member.player.name) {
+            return Err(Status::already_exists("NAME_TAKEN"));
         }
         self.recovery.discard(&member.browser);
         self.members.push(member);
@@ -179,6 +210,11 @@ impl RoomState {
             members: self.members.iter().map(|m| m.player.clone()).collect(),
             host_id: self.host_id.clone(),
             self_id: viewer.player.id.clone(),
+            pending_returns: if viewer.player.id == self.host_id {
+                self.recovery.pending()
+            } else {
+                vec![]
+            },
         })
     }
 }

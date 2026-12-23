@@ -1,4 +1,5 @@
 mod recovery;
+use game_api::v1::{DecideReturnRequest, RequestReturnRequest, ReturnStatus, ReturnStatusRequest};
 mod room;
 use game_api::v1::{CommandResult, LeaveDraft, LeaveRoomRequest, PrepareLeaveRequest};
 use room::{Member, RoomState};
@@ -28,6 +29,7 @@ struct Attempt {
     request_id: String,
     name: String,
     target: Option<String>,
+    return_id: String,
     code: String,
 }
 
@@ -37,8 +39,10 @@ impl Store {
         request: &Request<T>,
         name: &str,
         request_id: &str,
-        target: Option<&str>,
+        join: Option<&JoinRoomRequest>,
     ) -> Result<Response<Room>, Status> {
+        let target = join.map(|input| input.code.as_str());
+        let return_id = join.map_or("", |input| input.return_id.as_str());
         let token = session(request)?;
         let browser = header(request, "x-browser-id")?;
         validate_hex(browser, 32)?;
@@ -51,6 +55,7 @@ impl Store {
             if previous.browser != browser
                 || previous.request_id != request_id
                 || previous.name != name
+                || previous.return_id != return_id
                 || previous.target.as_deref() != target
             {
                 return Err(Status::unauthenticated("Session already used"));
@@ -63,10 +68,10 @@ impl Store {
                 .map(Response::new);
         }
         let member = Member::new(name.clone(), browser.into(), token.into())?;
-        let result = match target {
-            Some(code) => {
-                let room = self.room(code)?;
-                room.join(member)?;
+        let result = match join {
+            Some(input) => {
+                let room = self.room(&input.code)?;
+                room.join(member, &input.return_id, &input.return_secret)?;
                 room.view(token)?
             }
             None => self.create(member, token)?,
@@ -79,6 +84,7 @@ impl Store {
                 request_id: request_id.into(),
                 name,
                 target: target.map(str::to_owned),
+                return_id: return_id.into(),
                 code: result.code.clone(),
             },
         );
@@ -177,7 +183,7 @@ impl GameService for Game {
     async fn join_room(&self, request: Request<JoinRoomRequest>) -> Result<Response<Room>, Status> {
         let input = request.get_ref();
         self.store()?
-            .enter(&request, &input.name, &input.request_id, Some(&input.code))
+            .enter(&request, &input.name, &input.request_id, Some(input))
     }
 
     async fn get_room(&self, request: Request<GetRoomRequest>) -> Result<Response<Room>, Status> {
@@ -242,6 +248,46 @@ impl GameService for Game {
         Ok(Response::new(CommandResult {
             status: "LEFT".into(),
         }))
+    }
+    async fn request_return(
+        &self,
+        request: Request<RequestReturnRequest>,
+    ) -> Result<Response<ReturnStatus>, Status> {
+        let input = request.get_ref();
+        validate_id(&input.request_id)?;
+        let browser = header(&request, "x-browser-id")?;
+        validate_hex(browser, 32)?;
+        self.store()?
+            .room(&input.code)?
+            .request_return(input, browser, session(&request)?)
+            .map(Response::new)
+    }
+    async fn get_return_status(
+        &self,
+        request: Request<ReturnStatusRequest>,
+    ) -> Result<Response<ReturnStatus>, Status> {
+        let input = request.get_ref();
+        self.store()?
+            .room(&input.code)?
+            .return_status(
+                &input.id,
+                header(&request, "x-browser-id")?,
+                session(&request)?,
+            )
+            .map(Response::new)
+    }
+    async fn decide_return(
+        &self,
+        request: Request<DecideReturnRequest>,
+    ) -> Result<Response<Room>, Status> {
+        let input = request.get_ref();
+        validate_id(&input.request_id)?;
+        let token = session(&request)?;
+        let mut store = self.store()?;
+        let room = store.room(&input.code)?;
+        room.host(token)?;
+        room.recovery.decide(&input.id, input.decision())?;
+        room.view(token).map(Response::new)
     }
     async fn get_health(
         &self,
