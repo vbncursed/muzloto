@@ -108,3 +108,26 @@
   font-variant-numeric: tabular-nums;
   font-size: 14px;
 }
+.barrel {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+  min-height: 84px;
+  overflow-wrap: anywhere;
+  color: #c6d7e8;
+}
+.barrel strong {
+  color: var(--ink);
+  font-size: 17px;
+}
+.barrel input[inputmode] {
+  margin: 0;
+  padding: 0 4px;
+  height: 76px;
+  font-size: 32px;
+  font-weight: 800;
+  color: var(--red);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}

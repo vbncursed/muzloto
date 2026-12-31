@@ -38,6 +38,7 @@ impl MusicService for Music {
     async fn read_clip(&self, input: Request<ClipRequest>) -> Result<Response<AudioClip>, Status> {
         Ok(Response::new(AudioClip {
             data: vec![input.into_inner().number as u8],
+            track: None,
         }))
     }
 }

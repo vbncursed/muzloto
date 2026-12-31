@@ -40,7 +40,7 @@ fn dispatch(
         "CARD" if host => Err(Status::permission_denied("PLAYER_ONLY")),
         "CARD" => bingo::choose(state, actor, command.card),
         _ if !host => Err(Status::permission_denied("HOST_ONLY")),
-        action => bingo::control(state, action, tracks),
+        _ => bingo::control(state, command, tracks),
     }
 }
 

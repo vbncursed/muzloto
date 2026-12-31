@@ -9,6 +9,7 @@ fn command(room: &Room, action: &str, card: u32) -> PlayRequest {
         request_id: format!("{revision}-{action}-{card}"),
         revision,
         card,
+        ..Default::default()
     }
 }
 
@@ -239,4 +240,34 @@ async fn repeated_start_must_not_erase_a_pending_return() {
     let retry = play(&g, &lobby, 1, "START", 0).await.unwrap();
     assert_eq!(retry.pending_returns[0].id, pending.id);
     assert_eq!(view(&retry).next_track, view(&h).next_track);
+}
+
+#[tokio::test]
+async fn only_the_host_can_preview_any_barrel_without_drawing_it() {
+    let g = Game::default();
+    let lobby = ready(&g).await;
+    let clip = |token, number| {
+        request(
+            ClipRequest {
+                code: lobby.code.clone(),
+                number,
+            },
+            token,
+            token,
+        )
+    };
+    assert!(g.get_clip(clip(1, 1)).await.is_err());
+    let mut start = command(&lobby, "START", 0);
+    start.manual = Some(true);
+    let started = g.play(request(start, 1, 1)).await.unwrap().into_inner();
+    assert!(view(&started).manual);
+    assert!(view(&started).next_track.is_none());
+    for number in [1, 90] {
+        assert!(g.get_clip(clip(2, number)).await.is_err());
+        assert!(g.get_clip(clip(1, number)).await.is_ok());
+    }
+    for number in [0, 91] {
+        assert!(g.get_clip(clip(1, number)).await.is_err());
+    }
+    assert_eq!(view(&get(&g, &started, 1).await.unwrap()), view(&started));
 }

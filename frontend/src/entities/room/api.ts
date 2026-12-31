@@ -32,6 +32,8 @@ export interface Room {
 export type Action = "REMOVE" | "BLOCK";
 const base = "/api/v1/rooms";
 const reasons: Record<string, string> = {
+  ALREADY_DRAWN: "Этот номер уже засчитан.",
+  INVALID_DRAW: "Проверьте номер бочонка и режим игры.",
   NOT_READY: "Дождитесь, пока все игроки выберут карточки.",
   MUSIC_MISSING: "Музыка недоступна. Проверьте файлы на сервере.",
   CARD_TAKEN: "Эту карточку уже выбрали. Выберите другую.",

@@ -91,6 +91,7 @@ function CardChoice({ table }: { table: Table }) {
 }
 function Start({ table }: { table: Table }) {
   const { game, busy, send } = table;
+  const [manual, setManual] = useState(false);
   const seats = game.seats ?? [];
   const ready = seats.filter((s) => s.ready).length;
   const enough = seats.length >= 2;
@@ -101,10 +102,23 @@ function Start({ table }: { table: Table }) {
       : "Готовы " + ready + " из " + seats.length;
   return (
     <div className={styles.choice}>
+      <div className={ticket.switch} role="group" aria-label="Режим розыгрыша">
+        <button disabled={busy} aria-pressed={!manual} onClick={() => setManual(false)}>
+          Случайно
+        </button>
+        <button disabled={busy} aria-pressed={manual} onClick={() => setManual(true)}>
+          Бочонки
+        </button>
+      </div>
+      <div className={styles.hint}>
+        {manual
+          ? "Тяните бочонки сами. Введите номер, включите трек и подтвердите его."
+          : "Музлото выбирает номер и засчитывает его при запуске трека."}
+      </div>
       <button
         className={ticket.action}
         disabled={busy || !canStart(seats, game.musicReady)}
-        onClick={() => send("START")}
+        onClick={() => send({ action: "START", manual })}
       >
         Начать игру
       </button>

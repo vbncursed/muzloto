@@ -1,4 +1,5 @@
 import type { Table } from "../use-play";
+import { BarrelPlayer } from "./barrel-player";
 import { Card } from "./card";
 import { HostPlayer } from "./host-player";
 import { Results } from "./results";
@@ -52,25 +53,37 @@ export function GameTable({ table }: { table: Table }) {
   const { game, host } = table;
   const { round = 1, phase, drawn = [] } = game;
 
+  const manual = host && game.manual && phase !== "PAUSED";
   const result = phase === "ROUND_OVER" || phase === "FINISHED";
   return (
     <section className={styles.table}>
       <div className={styles.target}>
         Тур {round} · {targets[round - 1]}
       </div>
-      <CurrentTrack table={table} />
-      {host ? <HostPlayer table={table} /> : <PlayerCard table={table} />}
-      {result && <Results key={phase + round} table={table} />}
-      {drawn.length > 0 && (
-        <details className={styles.draws}>
-          <summary>Выпавшие числа · {drawn.length}</summary>
-          <div>
-            {[...drawn].reverse().map((n) => (
-              <b key={n}>{n}</b>
-            ))}
-          </div>
-        </details>
+      {(!manual || result) && <CurrentTrack table={table} />}
+      {manual ? (
+        <BarrelPlayer key={round} table={table} />
+      ) : host ? (
+        <HostPlayer table={table} />
+      ) : (
+        <PlayerCard table={table} />
       )}
+      {result && <Results key={phase + round} table={table} />}
+      <DrawHistory drawn={drawn} />
     </section>
+  );
+}
+
+function DrawHistory({ drawn }: { drawn: number[] }) {
+  if (!drawn.length) return null;
+  return (
+    <details className={styles.draws}>
+      <summary>Выпавшие числа · {drawn.length}</summary>
+      <div>
+        {[...drawn].reverse().map((n) => (
+          <b key={n}>{n}</b>
+        ))}
+      </div>
+    </details>
   );
 }

@@ -55,6 +55,7 @@ impl Bingo {
             .unwrap_or_default();
         GameView {
             phase: state.phase.clone(),
+            manual: state.manual.unwrap_or_default(),
             revision: state.revision,
             round: state.round,
             seats: state.seats.clone(),
@@ -64,7 +65,7 @@ impl Bingo {
             history: state.history.clone(),
             music_ready: super::peers::ready(),
             current_track: state.played.last().cloned(),
-            next_track: if host && state.phase == "PLAYING" {
+            next_track: if host && state.phase == "PLAYING" && state.manual != Some(true) {
                 state.remaining.last().cloned()
             } else {
                 None

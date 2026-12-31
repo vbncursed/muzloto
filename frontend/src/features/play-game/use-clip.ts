@@ -63,6 +63,7 @@ function useAudio(paused: boolean, current?: number) {
 
 export function useClip(paused: boolean, current?: number) {
   const audioRef = useAudio(paused, current);
+  const [started, setStarted] = useState<number>();
   const [elapsed, setElapsed] = useState(0);
   const [loading, setLoading] = useState(false);
   const [playing, setPlaying] = useState(false);
@@ -73,6 +74,7 @@ export function useClip(paused: boolean, current?: number) {
     pause();
     audioRef.current = null;
     setPlaying(false);
+    setStarted(undefined);
     setElapsed(0);
   }
   function interrupted() {
@@ -90,6 +92,7 @@ export function useClip(paused: boolean, current?: number) {
     try {
       await startPlaying(clip);
       if (audioRef.current !== clip) return false;
+      setStarted(track.number);
       setPlaying(true);
       return true;
     } catch {
@@ -102,5 +105,5 @@ export function useClip(paused: boolean, current?: number) {
       setLoading(false);
     }
   }
-  return { elapsed, loading, playing, listen, stop, pause };
+  return { started, elapsed, loading, playing, listen, stop, pause };
 }

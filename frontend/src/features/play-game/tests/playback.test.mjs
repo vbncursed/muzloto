@@ -62,3 +62,17 @@ test("restart rewinds to the excerpt, resume only rewinds ended audio", async ()
   positionClip(clip, {}, true);
   assert.equal(clip.currentTime, 0);
 });
+
+test("only a played, unscored barrel can be confirmed", async () => {
+  const { barrelNumber, canConfirm } = await import("../playback.ts");
+  for (const value of ["", "0", "00", "91", "100", "-3", "1e1", "3.5", " 4"]) {
+    assert.equal(barrelNumber(value), undefined);
+  }
+  assert.equal(barrelNumber("01"), 1);
+  assert.equal(barrelNumber("90"), 90);
+  assert.equal(canConfirm(undefined, undefined, []), false);
+  assert.equal(canConfirm(12, undefined, []), false);
+  assert.equal(canConfirm(12, 13, []), false);
+  assert.equal(canConfirm(12, 12, [12]), false);
+  assert.equal(canConfirm(12, 12, [13]), true);
+});

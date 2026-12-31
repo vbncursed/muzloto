@@ -4,7 +4,8 @@ import { commandId, type Session } from "./lifecycle";
 export type Phase = "LOBBY" | "PLAYING" | "PAUSED" | "ROUND_OVER" | "FINISHED";
 export type GameAction =
   | "CARD"
-  | "START"
+  | { action: "START"; manual: boolean }
+  | { action: "DRAW"; trackNumber: number }
   | "DRAW"
   | "PAUSE"
   | "RESUME"
@@ -41,6 +42,7 @@ export interface MatchRecord {
 }
 export interface GameView {
   phase: Phase;
+  manual?: boolean;
   revision?: number;
   round?: number;
   seats?: Seat[];
@@ -56,17 +58,16 @@ export interface GameView {
 export function play(session: Session, game: GameView, action: GameAction, card?: number) {
   return request("/" + session.code + "/play", session.token, {
     requestId: commandId(),
-    action,
-    card,
+    ...(typeof action === "string" ? { action, card } : action),
     revision: game.revision ?? 0,
   });
 }
 
 export async function clipSource(session: Session, number: number) {
-  const { data } = await request<{ data: string }>(
+  const { data, track } = await request<{ data: string; track: Track }>(
     "/" + session.code + "/clips/" + number,
     session.token,
   );
-  if (!data) throw new Error("Missing clip");
-  return "data:audio/mpeg;base64," + data;
+  if (!data || track?.number !== number) throw new Error("Missing clip");
+  return { track, src: "data:audio/mpeg;base64," + data };
 }
