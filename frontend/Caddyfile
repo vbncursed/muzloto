@@ -1,0 +1,25 @@
+muzloto.vbncursed.site {
+    encode zstd gzip
+    header {
+        X-Content-Type-Options nosniff
+        Referrer-Policy no-referrer
+        X-Frame-Options DENY
+    }
+    handle /api/* {
+        header Cache-Control "no-store"
+        reverse_proxy envoy:8080
+    }
+    @app path / /join/* /index.html /sw.js /registerSW.js /manifest.webmanifest
+    header @app Cache-Control "no-cache"
+    handle {
+        root * /srv
+        @invite path_regexp ^/join/[0-9]{6}$
+        rewrite @invite /index.html
+        file_server
+    }
+}
+
+http://127.0.0.1:8081 {
+    bind 127.0.0.1
+    reverse_proxy /api/v1/game/health envoy:8080
+}

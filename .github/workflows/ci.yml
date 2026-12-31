@@ -21,6 +21,12 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Validate deployment and rollback
+        working-directory: .
+        run: |
+          bash deploy/test.sh
+          RELEASE="$GITHUB_SHA" docker compose -f compose.yaml -f compose.production.yaml config --quiet
+
       - name: Install Protobuf compiler
         run: |
           sudo apt-get update
@@ -66,3 +72,38 @@ jobs:
 
       - name: Build
         run: yarn build
+
+  deploy:
+    name: Deploy production
+    needs: [backend, frontend]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions: {}
+    timeout-minutes: 30
+    environment:
+      name: production
+      url: https://muzloto.vbncursed.site
+    concurrency:
+      group: muzloto-production
+      cancel-in-progress: false
+    steps:
+      - name: Deploy the tested commit
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_KEY }}
+          KNOWN_HOST: ${{ vars.DEPLOY_KNOWN_HOST }}
+        run: |
+          set -euo pipefail
+          umask 077
+          dir=$(mktemp -d)
+          trap 'rm -f "$dir/key" "$dir/known_hosts"; rmdir "$dir"' EXIT
+          printf '%s\n' "$SSH_KEY" > "$dir/key"
+          unset SSH_KEY
+          printf '%s\n' "$KNOWN_HOST" > "$dir/known_hosts"
+          printf '%s\n' "$GITHUB_SHA" | ssh -T -i "$dir/key" \
+            -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$dir/known_hosts" -o ConnectTimeout=15 \
+            -o ServerAliveInterval=20 muzdeploy@"${KNOWN_HOST%% *}"
+      - name: Verify the public endpoint
+        run: |
+          curl -fsS --max-time 15 --retry 4 --retry-all-errors \
+            https://muzloto.vbncursed.site/api/v1/game/health | jq -e '.ready == true'
