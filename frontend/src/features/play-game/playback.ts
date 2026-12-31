@@ -28,3 +28,17 @@ export async function startTrack(
 export function positionClip(clip: HTMLAudioElement, { startSeconds = 0 }: Track, resume: boolean) {
   if (!resume || clip.ended) clip.currentTime = startSeconds;
 }
+
+export function barrelNumber(input: string) {
+  if (!/^\d{1,2}$/.test(input)) return;
+  const number = Number(input);
+  return number >= 1 && number <= 90 ? number : undefined;
+}
+
+export function canConfirm(
+  number: number | undefined,
+  started: number | undefined,
+  drawn: number[],
+) {
+  return number !== undefined && number === started && !drawn.includes(number);
+}

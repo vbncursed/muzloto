@@ -22,7 +22,7 @@ function usePlayer(table: Table) {
 }
 type Player = ReturnType<typeof usePlayer>;
 
-function Timeline({ track, elapsed }: { track: Track; elapsed: number }) {
+export function Timeline({ track, elapsed }: { track: Track; elapsed: number }) {
   return (
     <div className={styles.timeline}>
       <span>{clock(Math.floor(elapsed))}</span>

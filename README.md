@@ -40,7 +40,7 @@ The JSON array has one entry per clip, for example `{"number":1,"artist":"Band",
 
 1. Print [40 numbered cards](frontend/public/cards.pdf) at actual size, four cards on each A4 sheet. Each card has 36 different numbers. Each number from 1 to 90 appears on 16 cards.
 2. The host creates a room and shares the QR invitation. Each of 2–40 players selects the number printed on their card. Selection means ready. Occupied cards are unavailable. The host has no card.
-3. Start the game, then press **Первый трек**. Only the host plays audio. **Следующий трек** plays a new clip and reveals its number. Pause and replay never draw a new number. Refreshing the page restores game state. Resume sound with a tap.
+3. Choose a [draw mode](#draw-modes) and start the game. In random mode press **Первый трек**. Only the host plays audio. **Следующий трек** plays a new clip and reveals its number. Pause and replay never draw a new number. Refreshing the page restores game state. Resume sound with a tap.
 4. Round one requires a complete row. Round two requires a row and a column. Round three also requires either full corner-to-corner diagonal. Marks carry over. The engine checks on every draw and at the start of each new round. Everyone who qualifies together wins, including previous winners.
 5. The host advances rounds manually. **Новая игра** clears marks and keeps cards reserved. Each player confirms their card or selects a free replacement. The room menu shows match history, winners and cumulative results.
 
@@ -107,6 +107,14 @@ Check the live revision in `/opt/muzloto/REVISION` and containers with
 Compose files are for fallback only. Retry a failed release by re-running the failed
 deployment job while its commit is still the tip of main.
 
+## Draw modes
+
+Before each match the host chooses **Случайно** (random, the default) or **Бочонки**
+(physical barrels). The choice is fixed until the match ends. Random draws count when
+playback starts. With physical barrels the host enters a number from 1 to 90, starts its
+clip and presses **Засчитать**. Changing the number before confirmation cancels the preview.
+The host can replay any number, but each number counts only once across all three rounds.
+
 ## Room controls
 
 Use the menu beside **Пригласить** in the lobby. For a regular player, **На главную** keeps the seat and allows resuming from the same browser.
@@ -121,7 +129,7 @@ Only players who left voluntarily can request readmission while entry is closed.
 
 PostgreSQL persists rooms, memberships, admission and return requests, the active draw order, history, printed card layouts and music metadata. The named `game-data` volume survives container restarts and `docker compose down`. Removing volumes erases that data. Migrations run at startup. Treat the database and backups as sensitive because snapshots contain session credentials. Keep the database private.
 
-Envoy exposes only the room API. The room service authorizes callers, sends a game snapshot and command to the engine, then checks the snapshot again under a database row lock before committing. Stale commands fail without changing game state. The music service mounts the local media directory read-only and serves clips over internal gRPC. The public clip route requires the host session and is restricted to the current or next track.
+Envoy exposes only the room API. The room service authorizes callers, sends a game snapshot and command to the engine, then checks the snapshot again under a database row lock before committing. Stale commands fail without changing game state. The music service mounts the local media directory read-only and serves clips over internal gRPC. The public clip route requires the host session and allows the current or next track in random mode. While a manual draw is in progress, the host can preview any of the 90 clips.
 
 ## Sessions and moderation
 
