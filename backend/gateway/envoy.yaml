@@ -27,6 +27,8 @@ static_resources:
                       "@type": type.googleapis.com/envoy.extensions.filters.http.grpc_json_transcoder.v3.GrpcJsonTranscoder
                       proto_descriptor: /etc/envoy/proto.pb
                       convert_grpc_status: true
+                      # 4 MiB accommodates a 3,000,000-byte MP3 encoded as base64 in JSON.
+                      max_response_body_size: 4194304
                       services: [muzloto.game.v1.RoomService]
                   - name: envoy.filters.http.router
                     typed_config:
