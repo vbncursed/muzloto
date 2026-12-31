@@ -26,9 +26,13 @@ echo '{"ready":true}'
 CURL
 chmod +x flock git docker curl
 
-for bad in invalid 0000000000000000000000000000000000000000; do
-  if bash deploy <<< "$bad"; then exit 1; fi
-done
+result=0
+bash deploy <<< invalid || result=$?
+test "$result" = 64
+result=0
+bash deploy <<< 0000000000000000000000000000000000000000 2> rejection || result=$?
+test "$result" = 1
+grep -q 'main has moved' rejection
 test ! -e calls
 if fail_up=1 bash deploy <<< "$tip"; then exit 1; fi
 grep -q 'compose.override.yaml up' calls
