@@ -64,7 +64,8 @@ const path = "/" + (await host("", { name: "Ведущий" })).code;
 const read = async () => (await host(path)).game;
 let game = await read();
 async function play(who, action, card, expected) {
-  const cmd = { action, card, revision: game.revision ?? 0, requestId: id() };
+  const move = typeof action === "string" ? { action, card } : action;
+  const cmd = { ...move, revision: game.revision ?? 0, requestId: id() };
   const result = await who(path + "/play", cmd, expected);
   if (!expected) {
     game = await read();
@@ -132,8 +133,19 @@ try {
   assert(game.seats.every((s) => s.card && !s.ready));
   await play(first, "CARD", 1);
   await play(second, "CARD", 2);
-  await play(host, "START");
+  await play(host, { action: "START", manual: true });
+  assert(game.manual && !game.nextTrack);
+  const preview = path + "/clips/90";
+  assert.equal((await host(preview)).track.number, 90);
+  assert.deepEqual(await read(), game);
+  const draw = { action: "DRAW", trackNumber: 90 };
+  await play(first, draw, undefined, "HOST_ONLY");
+  await play(host, "DRAW", undefined, "INVALID_DRAW");
+  await play(host, draw);
+  await play(host, draw, undefined, "ALREADY_DRAWN");
+  assert.deepEqual((await first(path)).game.drawn, [90]);
   await play(host, "FINISH");
+  assert.deepEqual(game.history[1].drawn, [90]);
   assert.equal(game.history.length, 2);
   assert(game.history[1].aborted);
   console.log("New game, keep/change card, abort and history passed");

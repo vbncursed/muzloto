@@ -257,3 +257,4 @@ fn role_and_phase_checks_apply_to_every_playback_command() {
     assert!(play(&paused, "ADVANCE").is_err());
     assert!(play(&paused, "FINISH").unwrap().history[0].aborted);
 }
+mod manual;

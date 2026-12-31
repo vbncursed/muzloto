@@ -202,6 +202,8 @@ message PlayRequest {
   string action = 3;
   uint32 card = 4;
   uint32 revision = 5;
+  optional bool manual = 6; // START only
+  optional uint32 track_number = 7; // Manual DRAW only
 }
 
 message GameView {
@@ -217,6 +219,7 @@ message GameView {
   Track current_track = 10;
   Track next_track = 11;
   uint32 match_number = 12;
+  bool manual = 13;
 }
 
 message Seat {
@@ -257,6 +260,7 @@ message ClipRequest {
 
 message AudioClip {
   bytes data = 1;
+  Track track = 2;
 }
 
 // Internal services have no HTTP bindings.
@@ -294,4 +298,5 @@ message MatchState {
   uint64 started_ms = 9;
   string last_actor = 10;
   PlayRequest last_command = 11;
+  optional bool manual = 12;
 }

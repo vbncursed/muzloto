@@ -1,5 +1,5 @@
 use crate::lines;
-use game_api::v1::{MatchRecord, MatchState, RoundResult, Seat, Track};
+use game_api::v1::{MatchRecord, MatchState, PlayRequest, RoundResult, Seat, Track};
 use std::collections::HashSet;
 use std::time::{SystemTime, UNIX_EPOCH};
 use tonic::Status;
@@ -63,20 +63,24 @@ pub fn choose(state: &mut MatchState, id: &str, card: u32) -> Result<(), Status>
     Ok(())
 }
 
-pub fn control(state: &mut MatchState, action: &str, tracks: Vec<Track>) -> Result<(), Status> {
-    match (state.phase.as_str(), action) {
-        ("LOBBY", "START") => start(state, tracks)?,
+pub fn control(
+    state: &mut MatchState,
+    command: &PlayRequest,
+    tracks: Vec<Track>,
+) -> Result<(), Status> {
+    match (state.phase.as_str(), command.action.as_str()) {
+        ("LOBBY", "START") => start(state, tracks, command.manual)?,
         ("FINISHED", "RESET") => reset(state),
         ("PLAYING" | "PAUSED" | "ROUND_OVER", "FINISH") => finish(state, true),
         ("ROUND_OVER", "ADVANCE") => advance(state)?,
-        _ => playback(state, action)?,
+        _ => playback(state, command)?,
     }
     Ok(())
 }
 
-fn playback(state: &mut MatchState, action: &str) -> Result<(), Status> {
-    match (state.phase.as_str(), action) {
-        ("PLAYING", "DRAW") => draw(state)?,
+fn playback(state: &mut MatchState, command: &PlayRequest) -> Result<(), Status> {
+    match (state.phase.as_str(), command.action.as_str()) {
+        ("PLAYING", "DRAW") => draw(state, command.track_number)?,
         ("PLAYING", "PAUSE") => state.phase = "PAUSED".into(),
         ("PAUSED", "RESUME") => state.phase = "PLAYING".into(),
         _ => return Err(invalid_phase()),
@@ -105,19 +109,31 @@ fn ready(seats: &[Seat]) -> bool {
         })
 }
 
-fn start(state: &mut MatchState, tracks: Vec<Track>) -> Result<(), Status> {
+fn start(state: &mut MatchState, tracks: Vec<Track>, manual: Option<bool>) -> Result<(), Status> {
     if !ready(&state.seats) {
         return Err(Status::failed_precondition("NOT_READY"));
     }
     state.remaining = shuffled_tracks(tracks)?;
+    state.manual = manual;
     state.round = 1;
     state.started_ms = now_ms();
     state.phase = "PLAYING".into();
     Ok(())
 }
 
-fn draw(state: &mut MatchState) -> Result<(), Status> {
-    let track = state.remaining.pop().ok_or_else(invalid_phase)?;
+fn draw(state: &mut MatchState, number: Option<u32>) -> Result<(), Status> {
+    let track = match (state.manual.unwrap_or_default(), number) {
+        (false, None) => state.remaining.pop().ok_or_else(invalid_phase)?,
+        (true, Some(n @ 1..=90)) => {
+            let index = state
+                .remaining
+                .iter()
+                .position(|t| t.number == n)
+                .ok_or_else(|| Status::already_exists("ALREADY_DRAWN"))?;
+            state.remaining.swap_remove(index)
+        }
+        _ => return Err(Status::invalid_argument("INVALID_DRAW")),
+    };
     state.played.push(track);
     evaluate(state)
 }
@@ -166,6 +182,7 @@ fn reset(state: &mut MatchState) {
     for seat in &mut state.seats {
         seat.ready = false;
     }
+    state.manual = None;
     state.phase = "LOBBY".into();
     state.round = 0;
     state.played.clear();

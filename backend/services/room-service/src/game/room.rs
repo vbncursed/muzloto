@@ -122,6 +122,9 @@ impl RoomState {
     pub fn authorize_clip(&self, token: &str, number: u32) -> Result<(), Status> {
         self.host(token)?;
         let state = &self.bingo.0;
+        if state.phase == "PLAYING" && state.manual == Some(true) && (1..=90).contains(&number) {
+            return Ok(());
+        }
         let current = state.played.last();
         let next = state.remaining.last().filter(|_| state.phase == "PLAYING");
         if [current, next]

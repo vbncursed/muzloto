@@ -8,6 +8,7 @@ async fn play(game: &Game, room: &Room, token: u64, action: &str, card: u32) -> 
         action: action.to_string(),
         card,
         revision: room.game.as_ref().unwrap().revision,
+        ..Default::default()
     };
     game.play(request(input, token, token))
         .await

@@ -67,7 +67,10 @@ impl MusicService for Music {
         }
         let file = tokio::fs::File::open(path).await.map_err(|_| missing())?;
         let data = read_exact_clip(file, info.len()).await?;
-        Ok(Response::new(AudioClip { data }))
+        Ok(Response::new(AudioClip {
+            data,
+            track: Some(track.clone()),
+        }))
     }
 }
 

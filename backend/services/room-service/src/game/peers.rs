@@ -130,6 +130,9 @@ impl Peers {
         game_service::resolve(input)
     }
     pub async fn clip(&self, _: ClipRequest) -> Result<AudioClip, Status> {
-        Ok(AudioClip { data: vec![0] })
+        Ok(AudioClip {
+            data: vec![0],
+            track: None,
+        })
     }
 }

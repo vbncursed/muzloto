@@ -64,6 +64,10 @@ async fn verifies_each_list_and_restricts_audio_reads() {
     };
     assert_eq!(list().await.unwrap().into_inner().tracks.len(), 90);
     assert_eq!(clip(1).await.unwrap().into_inner().data, b"test");
+    assert_eq!(
+        clip(90).await.unwrap().into_inner().track.unwrap().number,
+        90
+    );
     assert!(clip(0).await.is_err());
     assert!(clip(91).await.is_err());
     let path = dir.join("tracks/90.mp3");
