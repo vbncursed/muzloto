@@ -1,0 +1,39 @@
+services:
+  postgres:
+    restart: always
+  game-service:
+    image: muzloto-game-service:${RELEASE:?Set RELEASE to a commit SHA}
+    restart: always
+  room-service:
+    image: muzloto-room-service:${RELEASE:?Set RELEASE to a commit SHA}
+    restart: always
+  music-service:
+    image: muzloto-music-service:${RELEASE:?Set RELEASE to a commit SHA}
+    restart: always
+  envoy:
+    image: muzloto-envoy:${RELEASE:?Set RELEASE to a commit SHA}
+    restart: always
+  frontend:
+    image: muzloto-frontend:${RELEASE:?Set RELEASE to a commit SHA}
+    restart: always
+    build:
+      target: production
+    ports: !override
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - caddy-data:/data
+      - caddy-config:/config
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          wget -qO- http://127.0.0.1:8081/api/v1/game/health | grep -q '"ready":true'
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+volumes:
+  caddy-data:
+  caddy-config:

@@ -80,6 +80,33 @@ Close all app windows and reopen to activate a pending update.
 
 Only the frontend is published. Use HTTP only for trusted local testing. For production, serve the contents of `frontend/dist` over HTTPS, route `/join/{code}` to `index.html` and proxy `/api/` to Envoy with the Authorization and X-Browser-Id headers intact. Keep the Vite development server private.
 
+## Production deployments
+
+The [production site](https://muzloto.vbncursed.site) uses the Caddy target of
+`frontend/Dockerfile` and `compose.production.yaml`. Only HTTP and HTTPS are published.
+All six services restart automatically. PostgreSQL and Caddy use persistent volumes.
+Local Compose still runs the preview target.
+
+A push to `main` deploys after both CI jobs succeed. Pull requests run the checks only.
+The GitHub environment `production` allows only the `main` branch. It holds the
+`DEPLOY_KEY` secret and the `DEPLOY_KNOWN_HOST` variable (one verified Ed25519 known_hosts
+line with the server address). The dedicated SSH account accepts a commit ID on stdin.
+Its root-owned authorized_keys entry forces `sudo -n /usr/local/sbin/muzloto-deploy`
+with `restrict`. The sudo rule allows only that executable without arguments.
+
+The administrator installs `deploy/deploy.sh` as root at that path with mode 0755.
+Changes to the installed script require a separate administrator review and installation.
+The server keeps the private `.env` and `media/` under `/opt/muzloto`. Never commit them.
+The script checks the main revision before and after building, then switches the
+`muzloto` Compose project to release-specific images. A failed startup or HTTPS health
+check restores the previous application images. Database migrations must be backwards
+compatible. The script does not restore database contents.
+
+Check the live revision in `/opt/muzloto/REVISION` and containers with
+`docker ps --filter label=com.docker.compose.project=muzloto`. The initial unversioned
+Compose files are for fallback only. Retry a failed release by re-running the failed
+deployment job while its commit is still the tip of main.
+
 ## Room controls
 
 Use the menu beside **Пригласить** in the lobby. For a regular player, **На главную** keeps the seat and allows resuming from the same browser.
