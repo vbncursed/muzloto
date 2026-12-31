@@ -5,10 +5,18 @@ import {
   play,
   RoomError,
   type GameAction,
+  type GameView,
   type Room,
   type Session,
 } from "@/entities/room";
+import { confirmCard } from "./confirm-card";
 import { notify } from "@/shared/ui/notifications";
+
+function dispatch(room: Room, session: Session, action: GameAction, card?: number) {
+  const submit = (game: GameView) => play(session, game, action, card);
+  if (action !== "CARD" || card === undefined) return submit(room.game);
+  return confirmCard(room, card, submit, () => getRoom(room.code, session));
+}
 
 export function usePlay(room: Room, session: Session, update: (value: Room) => void) {
   const [busy, setBusy] = useState(false);
@@ -18,7 +26,7 @@ export function usePlay(room: Room, session: Session, update: (value: Room) => v
     lock.current = true;
     setBusy(true);
     try {
-      const latest = await play(session, room.game, action, card);
+      const latest = await dispatch(room, session, action, card);
       update(latest);
       return true;
     } catch (e) {

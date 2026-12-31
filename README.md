@@ -72,6 +72,12 @@ MUZLOTO_FRONTEND_HOST=192.168.1.10 docker compose up --build --wait
 
 Open `http://192.168.1.10:5173` on the host device **before creating the room**. Select **Пригласить** to show the QR code or copy the room number. A player on the same network can scan the code, enter a name and join. The QR contains only the site address and `/join/{code}`. A phone cannot use the host computer’s localhost address.
 
+Compose serves the production build with Vite preview for local testing. To install Muzloto,
+open the app on localhost or a trusted HTTPS origin and select Install or Add to Home Screen.
+A plain HTTP LAN address does not support service workers on phones. The service worker caches
+the app shell and printable cards. Joining rooms, playing and loading audio require a connection.
+Close all app windows and reopen to activate a pending update.
+
 Only the frontend is published. Use HTTP only for trusted local testing. For production, serve the contents of `frontend/dist` over HTTPS, route `/join/{code}` to `index.html` and proxy `/api/` to Envoy with the Authorization and X-Browser-Id headers intact. Keep the Vite development server private.
 
 ## Room controls
@@ -136,7 +142,7 @@ yarn build
 yarn dev
 ```
 
-Run `yarn build` in `frontend` to create a production build. During local development, Vite proxies `/api/` requests to `127.0.0.1:8080`.
+Use Corepack with the Yarn version pinned in `package.json`. Run `yarn build` in `frontend` to create a production build. During local development, Vite proxies `/api/` requests to `127.0.0.1:8080`.
 
 ### Code style
 

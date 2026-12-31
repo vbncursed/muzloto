@@ -8,7 +8,8 @@
   display: grid;
   min-height: 100svh;
   place-items: center;
-  padding: 36px 16px;
+  padding: max(36px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+    max(36px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
   overflow: hidden;
   color: var(--ink);
   background: #0b1528 url("./01-sleigh-night.jpg") center / cover fixed;
@@ -248,7 +249,7 @@
   .desktop {
     background: #101f36;
     align-items: start;
-    padding-top: min(46vw, 27svh);
+    padding-top: max(env(safe-area-inset-top), min(46vw, 27svh));
   }
   .desktop::before {
     content: "";
@@ -288,9 +289,9 @@
 }
 @media (max-width: 700px) {
   .desktop:has(.tools) {
-    padding-top: min(28vw, 15svh);
+    padding-top: max(env(safe-area-inset-top), min(28vw, 15svh));
   }
   .desktop:has(.tools[data-playing="true"]) {
-    padding-top: min(22vw, 9svh);
+    padding-top: max(env(safe-area-inset-top), min(22vw, 9svh));
   }
 }

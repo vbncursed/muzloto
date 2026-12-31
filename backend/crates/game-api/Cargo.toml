@@ -14,4 +14,4 @@ tonic-prost.workspace = true
 tonic-prost-build.workspace = true
 
 [dependencies.serde_json]
-version = "1.0.157"
+version = "1.0.158"
