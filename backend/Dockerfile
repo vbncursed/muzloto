@@ -1,4 +1,4 @@
-FROM rust:1.100.1-slim-trixie AS protobuf
+FROM rust:1.101.0-slim-trixie AS protobuf
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends protobuf-compiler libprotobuf-dev \
